@@ -883,10 +883,31 @@ function renderDetail() {
   }
 }
 
+// ---------- Light / dark theme ----------
+// Starts from the OS setting; the button flips it for this visit only.
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+const themeButton = document.getElementById('theme-toggle');
+const isDark = () => {
+  const forced = document.documentElement.dataset.theme;
+  return forced ? forced === 'dark' : darkQuery.matches;
+};
+function syncThemeButton() {
+  const dark = isDark();
+  themeButton.textContent = dark ? '☀️' : '🌙';
+  themeButton.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  themeButton.setAttribute('aria-label', themeButton.title);
+}
+themeButton.addEventListener('click', () => {
+  document.documentElement.dataset.theme = isDark() ? 'light' : 'dark';
+  syncThemeButton();
+  if (selectedDay != null) renderDetail(); // charts read colors when drawn
+});
 // Re-draw charts in the right colors when the OS switches light/dark.
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+darkQuery.addEventListener('change', () => {
+  syncThemeButton();
   if (selectedDay != null) renderDetail();
 });
+syncThemeButton();
 
 // ---------- Unit toggle ----------
 const unitButtons = document.querySelectorAll('.unit-toggle button');
