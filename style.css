@@ -437,6 +437,62 @@ h3 { font-size: 1rem; margin: 0 0 10px; }
   font-weight: 600;
 }
 
+.place-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Local radio, docked at the bottom of the panel */
+.radio-player {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  padding: 10px 16px 12px;
+  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08);
+}
+.radio-player[hidden] { display: none; }
+.radio-head { display: flex; align-items: center; justify-content: space-between; }
+.radio-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
+.radio-head .icon-btn { width: 28px; height: 28px; font-size: 0.85rem; }
+.radio-status { padding: 12px 4px; font-size: 0.88rem; }
+.radio-status .spinner { width: 22px; height: 22px; margin: 0 auto; }
+.radio-now { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.radio-now .radio-play {
+  width: 40px; height: 40px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 1rem;
+  cursor: pointer;
+}
+.radio-info { flex: 1; min-width: 0; }
+.radio-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.radio-where { color: var(--muted); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.radio-volume { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 0.8rem; }
+.radio-volume input { flex: 1; accent-color: var(--accent); }
+.radio-message { margin-top: 6px; font-size: 0.8rem; color: var(--muted); }
+.radio-list { margin-top: 8px; font-size: 0.85rem; }
+.radio-list summary { cursor: pointer; color: var(--muted); }
+.radio-list ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 132px; overflow-y: auto; }
+.radio-list li button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+.radio-list li button:hover { border-color: var(--border); }
+.radio-list li button.current { border-color: var(--accent); }
+.radio-list li button.failed { opacity: 0.5; }
+.st-name { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-meta { display: block; color: var(--muted); font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 .panel-footer {
   padding: 12px 20px;
   font-size: 0.78rem;
