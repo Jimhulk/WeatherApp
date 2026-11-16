@@ -150,7 +150,7 @@ async function fetchWeather(lat, lon, signal) {
     longitude: lon.toFixed(4),
     current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m',
     hourly: 'temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,precipitation,snowfall,weather_code,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,is_day',
-    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,rain_sum,snowfall_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,uv_index_max,sunrise,sunset,daylight_duration',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,uv_index_max,sunrise,sunset,daylight_duration',
     timezone: 'auto',
     forecast_days: '7',
   });
@@ -180,6 +180,10 @@ const PLACE_TYPES = new Set([
 ]);
 // Large areas: only used as a last resort ("showing the region"), after nearby articles.
 const COARSE_TYPES = new Set(['state', 'territory', 'country']);
+// Parts of a city or town (only treated as such when the address names that city).
+const SUBDIVISION_TYPES = new Set([
+  'suburb', 'quarter', 'neighbourhood', 'city_district', 'district', 'borough', 'subdistrict', 'city_block',
+]);
 
 // Nominatim's usage policy allows at most 1 request per second; queue calls.
 let nextNominatimAt = 0;
@@ -230,11 +234,13 @@ async function fetchPlace(lat, lon, zoom, signal) {
     const a = j.address;
     const place = placeTags(j);
     const settlement = a.hamlet || a.village || a.town || a.city || a.suburb || a.neighbourhood || a.municipality || a.county;
-    const primary = place ? place.name : settlement;
+    // Number-only names are map-data artefacts (a Moscow neighbourhood named "18").
+    const meaningful = (s) => (s && !/^\d+$/.test(String(s).trim()) ? s : null);
+    const primary = meaningful(place ? place.name : settlement);
     // Add the containing town/city when it says something new
     // ("Kolonaki, Athens", but not "Achladokampos, Municipal Unit of Achladokampos").
     const parent = a.city || a.town;
-    const showParent = parent && primary && !sameOrContains(parent, primary) && !sameOrContains(primary, parent);
+    const showParent = !!parent && (!primary || (!sameOrContains(parent, primary) && !sameOrContains(primary, parent)));
     // Drop repeats, e.g. "Cairo, Cairo, Egypt" (city and governorate share a name).
     const parts = [];
     for (const p of [primary, showParent ? parent : null, stateOf(a), a.country]) {
@@ -245,6 +251,14 @@ async function fetchPlace(lat, lon, zoom, signal) {
       // Containing town/city names, tried before the coarser area lookup
       // (e.g. "Longyearbyen" for a click on one of its neighbourhoods).
       parentNames: showParent ? [parent] : [],
+      // The click resolved to a part of a city (e.g. Mirabad District of
+      // Tashkent): "About this place" then shows the city first.
+      // Also when the click hit a street / industrial area inside a city (no
+      // named place), but never inside a village, hamlet or small town.
+      inCity: !!(showParent && (place
+        ? SUBDIVISION_TYPES.has(j.addresstype)
+        : !a.village && !a.hamlet && !a.town && !!a.city)),
+      subName: primary, // the clicked part's name ("Mirabad District"), or null if meaningless
       zoom,
       place, // tags of the exact place, or null if the click resolved to e.g. a road
       // Names of the spot itself (not its parent city), for matching nearby articles.
@@ -298,7 +312,8 @@ async function fetchAirQuality(lat, lon, signal) {
       latitude: lat.toFixed(4),
       longitude: lon.toFixed(4),
       current: 'european_aqi,pm2_5,pm10,ozone,nitrogen_dioxide',
-      hourly: `european_aqi,${POLLUTANTS.map(([k]) => k).join(',')},${subIndices},${POLLEN.map(([k]) => k).join(',')}`,
+      // Raw values for the pollutants shown in the table; SO₂ only counts via its sub-index.
+      hourly: `european_aqi,pm2_5,pm10,ozone,nitrogen_dioxide,${subIndices},${POLLEN.map(([k]) => k).join(',')}`,
       timezone: 'auto',
       forecast_days: '7',
     });
@@ -1056,10 +1071,25 @@ function languageName(code) {
   try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code; } catch (_) { return code; }
 }
 
+// Fetch with one retry on a temporary failure (busy / rate-limited / network
+// blip). Without it, a hiccup silently looks like "no articles here".
+async function fetchRetry(url) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(url);
+      if ((res.status === 429 || res.status >= 500) && attempt === 0) throw new Error(`HTTP ${res.status}`);
+      return res;
+    } catch (err) {
+      if (attempt > 0) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  }
+}
+
 async function wikiApi(lang, params) {
   if (!/^[a-z][a-z0-9-]*$/.test(lang)) throw new Error(`Unexpected wiki language "${lang}"`);
   const q = new URLSearchParams({ ...params, format: 'json', formatversion: '2', origin: '*' });
-  const res = await fetch(`https://${lang}.wikipedia.org/w/api.php?${q}`);
+  const res = await fetchRetry(`https://${lang}.wikipedia.org/w/api.php?${q}`);
   if (!res.ok) throw new Error(`Wikipedia returned ${res.status}`);
   return res.json();
 }
@@ -1070,7 +1100,7 @@ async function wikidataEntity(qid, withClaims = true) {
   const q = new URLSearchParams({
     action: 'wbgetentities', ids: qid, props: withClaims ? 'sitelinks|claims|labels|aliases' : 'sitelinks', format: 'json', origin: '*',
   });
-  const res = await fetch(`https://www.wikidata.org/w/api.php?${q}`);
+  const res = await fetchRetry(`https://www.wikidata.org/w/api.php?${q}`);
   if (!res.ok) throw new Error(`Wikidata returned ${res.status}`);
   const e = (await res.json()).entities?.[qid];
   return e && !('missing' in e) ? e : null;
@@ -1190,6 +1220,9 @@ async function searchByName(lat, lon, names, langs, context = '') {
   // "Florencia" alone returns actresses; "Florencia Caquetá" returns the city.
   const queries = names.flatMap((name) => (context ? [[name, `${name} ${context}`], [name, name]] : [[name, name]]));
   for (const lang of langs) {
+    // Keep the best match across all queries: "Warsaw Masovian Voivodeship"
+    // finds "Warsaw Voivodeship (1975–1998)", plain "Warsaw" finds "Warsaw".
+    let best = null;
     for (const [name, query] of queries) {
       const n = ` ${coreName(name)} `;
       if (n.trim().length < 3) continue;
@@ -1197,19 +1230,30 @@ async function searchByName(lat, lon, names, langs, context = '') {
         action: 'query', generator: 'search', gsrsearch: query, gsrlimit: '10', gsrnamespace: '0',
         prop: 'coordinates', coprimary: 'primary',
       }).catch(() => null);
+      // Rank: the name itself ("Tashkent", "New York City"), then "Name, Region" /
+      // "Name (…)" titles ("Florencia, Caquetá"), then anything containing the
+      // name — so "New York Stock Exchange" can't win just by being closest.
+      const rank = (title) => {
+        if (coreName(title) === n.trim()) return 0;
+        if (new RegExp(`^\\s*${n.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[,(]`).test(title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''))) return 1;
+        return 2;
+      };
       const hits = (j?.query?.pages || [])
         .filter((p) => p.coordinates?.[0] && normName(p.title).includes(n))
-        .map((p) => ({ title: p.title, dist: distanceM(lat, lon, p.coordinates[0].lat, p.coordinates[0].lon) }))
+        .map((p) => ({ title: p.title, rank: rank(p.title), dist: distanceM(lat, lon, p.coordinates[0].lat, p.coordinates[0].lon) }))
         .filter((h) => h.dist <= 50000)
-        .sort((a, b) => a.dist - b.dist);
-      if (hits.length) return { lang, ...hits[0] };
+        .sort((a, b) => a.rank - b.rank || a.dist - b.dist);
+      if (hits.length && (!best || hits[0].rank < best.rank)) best = { lang, ...hits[0] };
+      if (best?.rank === 0) return best;
     }
+    if (best) return best;
   }
   return null;
 }
 
-// Decide which article describes the clicked spot, most specific first:
-//  1. the exact place's own article (village, neighbourhood, city, ...)
+// Decide which article describes the clicked spot:
+//  0. a click inside a city (district / neighbourhood): the city, with the part as a link
+//  1. the exact place's own article (village, town, ...)
 //  2. a nearby article whose title matches the place's name, or a name search
 //  3. the containing town/city, or the wider area's article — zoomed-in clicks
 //  4. the nearest article within 10 km
@@ -1217,12 +1261,8 @@ async function searchByName(lat, lon, names, langs, context = '') {
 async function chooseArticle(lat, lon, geo) {
   const cc = geo?.cc;
   const langs = ['en', ...localLangs(geo?.place, cc)].filter((l, i, arr) => arr.indexOf(l) === i);
-  if (geo?.place && !geo.place.coarse) {
-    const a = await articleForPlace(geo.place, cc, lat, lon);
-    if (a) return { ...a, kind: 'place' };
-  }
 
-  // Nearby articles (10 km), fetched once and reused by steps 2 and 4. A title
+  // Nearby articles (10 km), fetched once and reused by several steps. A title
   // matching a known name wins over a merely closer one ("Tikopia" beats
   // "Tikopia language" at 0 m).
   let nearby;
@@ -1231,7 +1271,7 @@ async function chooseArticle(lat, lon, geo) {
     nearby = [];
     for (const lang of langs) {
       const j = await wikiApi(lang, {
-        action: 'query', list: 'geosearch', gscoord: `${lat}|${lon}`, gsradius: '10000', gslimit: '20', gsprop: 'dim',
+        action: 'query', list: 'geosearch', gscoord: `${lat}|${lon}`, gsradius: '10000', gslimit: '20', gsprop: 'dim|type',
       }).catch(() => null);
       const hits = j?.query?.geosearch || [];
       if (hits.length) { nearby = hits.map((h) => ({ ...h, lang })); break; }
@@ -1256,11 +1296,35 @@ async function chooseArticle(lat, lon, geo) {
   // (185 m) beats "Icestock" (239 m).
   const bestNearby = (hits) => {
     if (!hits.length) return null;
-    const nearest = Math.min(...hits.map((h) => h.dist));
-    const close = hits.filter((h) => h.dist <= Math.max(500, nearest * 2));
-    const dim = (h) => Number.parseFloat(h.dim) || 0;
+    // Countries (incl. historic ones like "Gran Colombia") are pinned to their
+    // capital, and events ("2003 El Nogal Club bombing") aren't places — neither
+    // is a "nearby" answer.
+    const usable = hits.filter((h) => h.type !== 'country' && h.type !== 'event');
+    if (!usable.length) return null;
+    const nearestUsable = Math.min(...usable.map((h) => h.dist));
+    const close = usable.filter((h) => h.dist <= Math.max(500, nearestUsable * 2));
+    // Features over 50 km across (regions, states) get no size bonus either.
+    const dim = (h) => { const d = Number.parseFloat(h.dim) || 0; return d > 50000 ? 0 : d; };
     return close.sort((a, b) => dim(b) - dim(a) || a.dist - b.dist || a.title.length - b.title.length)[0];
   };
+
+  // 0. Clicked inside a city: people mean the city ("Tashkent", not "Mirabad
+  //    District"). The district's own article stays one click away.
+  if (geo?.inCity) {
+    const m = bestMatch(await nearbyHits(), geo.parentNames);
+    const city = m?.matched ? { lang: m.hit.lang, title: m.hit.title }
+      : await searchByName(lat, lon, geo.parentNames, langs, geo.stateName);
+    if (city) {
+      const sub = geo.place ? await articleForPlace(geo.place, cc, lat, lon).catch(() => null) : null;
+      return { lang: city.lang, title: city.title, kind: 'city', subName: geo.subName, sub: geo.subName ? sub : null };
+    }
+  }
+
+  // 1. The exact place's own article.
+  if (geo?.place && !geo.place.coarse) {
+    const a = await articleForPlace(geo.place, cc, lat, lon);
+    if (a) return { ...a, kind: 'place' };
+  }
 
   const ownNames = geo?.place?.coarse ? [] : (geo?.names || []);
   const own = bestMatch(await nearbyHits(), ownNames);
@@ -1325,6 +1389,16 @@ async function fetchAbout(lat, lon, geo) {
   const pick = await chooseArticle(lat, lon, geo);
   if (!pick) return null;
 
+  // A local-language pick may have an English version the earlier steps
+  // couldn't see (e.g. the map says "Hà Nội", the English article is "Hanoi").
+  if (pick.lang !== 'en') {
+    const ll = await wikiApi(pick.lang, {
+      action: 'query', prop: 'langlinks', lllang: 'en', titles: pick.title, redirects: '1',
+    }).catch(() => null);
+    const en = ll?.query?.pages?.[0]?.langlinks?.[0]?.title;
+    if (en) { pick.lang = 'en'; pick.title = en; pick.entity = null; }
+  }
+
   const j = await wikiApi(pick.lang, {
     action: 'query', prop: 'extracts|pageimages|info|pageprops', exintro: '1', explaintext: '1',
     piprop: 'thumbnail|name', pithumbsize: '1000', inprop: 'url', ppprop: 'wikibase_item',
@@ -1360,7 +1434,13 @@ async function fetchAbout(lat, lon, geo) {
     kind: pick.kind,
     dist: pick.dist,
     narrowName: pick.narrowName,
-    paragraphs: page.extract.split('\n').map((p) => p.trim()).filter(Boolean),
+    subName: pick.subName, // the district / neighbourhood clicked, when showing its city
+    sub: pick.sub,         // its own article ({ lang, title }), if it has one
+    // Plain-text extracts leave empty brackets where pronunciation guides were
+    // ("Tashkent ( ), also spelled…"); drop those.
+    paragraphs: page.extract.split('\n')
+      .map((p) => p.replace(/\s*\((?:\s|[;,])*\)/g, '').replace(/\s+([,.;])/g, '$1').trim())
+      .filter(Boolean),
     photo: src ? { src, credit } : null,
     facts,
   };
@@ -1424,6 +1504,15 @@ function renderAbout() {
   if (r.kind === 'nearby') tags.push(`📍 Nearby · ${r.dist < 1000 ? `${Math.round(r.dist)} m` : `${round1(r.dist / 1000)} km`} away`);
   if (r.kind === 'wider') tags.push(`🔎 No article for ${escapeHtml(r.narrowName || 'this spot')} · showing the wider area`);
   if (r.kind === 'region') tags.push('🗺️ Nothing more specific found · showing the region');
+  if (r.kind === 'city' && r.subName) {
+    let link = '';
+    if (r.sub) {
+      const href = `https://${r.sub.lang}.wikipedia.org/wiki/${encodeURIComponent(r.sub.title.replace(/ /g, '_'))}`;
+      const inLang = r.sub.lang !== 'en' ? ` (in ${escapeHtml(languageName(r.sub.lang))})` : '';
+      link = ` · <a href="${escapeHtml(href)}" target="_blank" rel="noopener">read about it${inLang}</a>`;
+    }
+    tags.push(`📍 You clicked in ${escapeHtml(r.subName)}${link}`);
+  }
   if (r.lang !== 'en') tags.push(`🌐 Only available in ${escapeHtml(languageName(r.lang))}`);
 
   const f = r.facts;

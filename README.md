@@ -2,7 +2,7 @@
 
 A simple static web app: click anywhere on the world map to see the current weather and a 7-day forecast (today included) for that spot. Select any of the 7 days to open an hour-by-hour breakdown (00:00–23:59): a "what to expect" summary, charts for temperature, rain chance, precipitation, snow, wind, humidity and cloud cover, and a full hourly table.
 
-Press **About this place** to open a postcard-style card for the spot you picked: a photo, a short introduction from Wikipedia, population and elevation. It uses the English article when there is one, otherwise the local-language article (clearly labelled), otherwise the nearest article within 10 km.
+Press **About this place** to open a postcard-style card for the spot you picked: a photo, a short introduction from Wikipedia, population and elevation. It uses the English article when there is one, otherwise the local-language article (clearly labelled), otherwise the nearest article within 10 km. Clicking inside a city (a district or neighbourhood) shows the city itself, with a link to the part you clicked.
 
 How precise a click is depends on the map zoom: zoomed out, a click resolves to the city or area; zoomed in (where village names appear), it resolves to the village or neighbourhood, and "About this place" falls back to the wider area when the exact spot has no article.
 
