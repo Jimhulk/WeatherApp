@@ -166,6 +166,80 @@ async function fetchPlaceName(lat, lon, signal) {
   }
 }
 
+// ---------- Air quality (European AQI) ----------
+// Open-Meteo forecasts air quality ~4–5 days ahead; pollen only in Europe (~4 days).
+const POLLUTANTS = [
+  ['pm2_5', 'PM2.5'], ['pm10', 'PM10'], ['nitrogen_dioxide', 'NO₂'], ['ozone', 'O₃'], ['sulphur_dioxide', 'SO₂'],
+];
+const POLLEN = [
+  ['grass_pollen', 'Grass'], ['birch_pollen', 'Birch'], ['alder_pollen', 'Alder'],
+  ['olive_pollen', 'Olive'], ['ragweed_pollen', 'Ragweed'], ['mugwort_pollen', 'Mugwort'],
+];
+// European Environment Agency bands and colours.
+const AQI_BANDS = [
+  [20, 'Good', '#50f0e6'], [40, 'Fair', '#50ccaa'], [60, 'Moderate', '#f0e641'],
+  [80, 'Poor', '#ff5050'], [100, 'Very poor', '#960032'], [Infinity, 'Extremely poor', '#7d2181'],
+];
+function aqiBand(v) {
+  if (missing(v)) return null;
+  const [, label, color] = AQI_BANDS.find(([limit]) => v <= limit);
+  return { label, color };
+}
+function aqiBadge(v) {
+  const b = aqiBand(v);
+  if (!b) return '–';
+  return `<span class="aqi"><span class="aqi-dot" style="background:${b.color}"></span>${b.label} (${Math.round(v)})</span>`;
+}
+// Approximate grains/m³ levels (species differ; good enough for a quick read).
+function pollenLevel(v) {
+  if (v < 10) return 'low';
+  if (v < 50) return 'moderate';
+  if (v < 200) return 'high';
+  return 'very high';
+}
+
+async function fetchAirQuality(lat, lon, signal) {
+  try {
+    const subIndices = POLLUTANTS.map(([k]) => `european_aqi_${k}`).join(',');
+    const params = new URLSearchParams({
+      latitude: lat.toFixed(4),
+      longitude: lon.toFixed(4),
+      current: 'european_aqi,pm2_5,pm10,ozone,nitrogen_dioxide',
+      hourly: `european_aqi,${POLLUTANTS.map(([k]) => k).join(',')},${subIndices},${POLLEN.map(([k]) => k).join(',')}`,
+      timezone: 'auto',
+      forecast_days: '7',
+    });
+    const res = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${params}`, { signal });
+    if (!res.ok) return null;
+    const j = await res.json();
+    if (j.error || !j.hourly) return null;
+    j.index = new Map(j.hourly.time.map((t, k) => [t, k]));
+    return j;
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    return null; // air quality is optional — weather still shows
+  }
+}
+
+// Values of an air-quality field aligned to the given weather-hour timestamps.
+function airSeries(air, times, key) {
+  return times.map((t) => {
+    if (!air) return null;
+    const j = air.index.get(t);
+    return j == null ? null : air.hourly[key][j];
+  });
+}
+
+function dailyWorstAqi(air, date) {
+  if (!air) return null;
+  let worst = null;
+  air.hourly.time.forEach((t, k) => {
+    const v = air.hourly.european_aqi[k];
+    if (t.startsWith(date) && !missing(v) && (worst == null || v > worst)) worst = v;
+  });
+  return worst;
+}
+
 async function loadLocation(lat, lon) {
   if (controller) controller.abort();
   controller = new AbortController();
@@ -174,11 +248,12 @@ async function loadLocation(lat, lon) {
   closeDay();
   content.innerHTML = '<div class="status"><div class="spinner"></div>Loading weather…</div>';
   try {
-    const [data, place] = await Promise.all([
+    const [data, place, air] = await Promise.all([
       fetchWeather(lat, lon, signal),
       fetchPlaceName(lat, lon, signal),
+      fetchAirQuality(lat, lon, signal),
     ]);
-    state = { lat, lon, place, data };
+    state = { lat, lon, place, data, air };
     render();
   } catch (err) {
     if (err.name === 'AbortError') return;
@@ -216,7 +291,7 @@ function longDayLabel(dateStr, index) {
 
 function render() {
   if (!state) return;
-  const { lat, lon, place, data } = state;
+  const { lat, lon, place, data, air } = state;
   const c = data.current;
   const d = data.daily;
   const now = weatherInfo(c.weather_code, c.is_day === 1);
@@ -238,6 +313,7 @@ function render() {
       means[i].hum != null ? `Humidity ${means[i].hum}%` : null,
       means[i].cloud != null ? `☁️ ${means[i].cloud}%` : null,
       d.uv_index_max[i] != null ? `UV ${round1(d.uv_index_max[i])}` : null,
+      (() => { const b = aqiBand(dailyWorstAqi(air, date)); return b ? `🍃 Air ${b.label.toLowerCase()}` : null; })(),
       iceRisk ? '<span class="badge">🧊 Ice / frost risk</span>' : null,
     ].filter(Boolean);
 
@@ -281,6 +357,19 @@ function render() {
       ${stat('Sunrise', timeOf(d.sunrise[0]))}
       ${stat('Sunset', timeOf(d.sunset[0]))}
     </div>
+
+    ${air && air.current && !missing(air.current.european_aqi) ? `
+    <div class="air-card">
+      <div class="label">Air quality now <span class="muted">· European AQI</span></div>
+      <div class="air-main">${aqiBadge(air.current.european_aqi)}</div>
+      <div class="air-pollutants">
+        <span>PM2.5 ${missing(air.current.pm2_5) ? '–' : round1(air.current.pm2_5)}</span>
+        <span>PM10 ${missing(air.current.pm10) ? '–' : round1(air.current.pm10)}</span>
+        <span>O₃ ${missing(air.current.ozone) ? '–' : Math.round(air.current.ozone)}</span>
+        <span>NO₂ ${missing(air.current.nitrogen_dioxide) ? '–' : round1(air.current.nitrogen_dioxide)}</span>
+        <span class="muted">µg/m³</span>
+      </div>
+    </div>` : ''}
 
     <h3>7-day forecast</h3>
     <p class="hint">Select a day for its hour-by-hour breakdown.</p>
@@ -416,7 +505,7 @@ function barSeries(label, data, color) {
   };
 }
 
-function makeChart(canvas, { labels, datasets, valueUnit, decimals = 0, min, max, suggestedMax, shade }) {
+function makeChart(canvas, { labels, datasets, valueUnit, decimals = 0, min, max, suggestedMax, stepSize, describe, shade }) {
   const muted = cssVar('--muted');
   return new Chart(canvas, {
     type: datasets[0].type,
@@ -437,7 +526,9 @@ function makeChart(canvas, { labels, datasets, valueUnit, decimals = 0, min, max
           callbacks: {
             label: (ctx) => {
               const v = ctx.parsed.y;
-              return ` ${ctx.dataset.label}: ${missing(v) ? '–' : v.toFixed(decimals)} ${valueUnit}`;
+              if (missing(v)) return ` ${ctx.dataset.label}: –`;
+              const extra = describe ? describe(v) : null;
+              return ` ${ctx.dataset.label}: ${v.toFixed(decimals)}${valueUnit ? ` ${valueUnit}` : ''}${extra ? ` (${extra})` : ''}`;
             },
           },
         },
@@ -454,7 +545,7 @@ function makeChart(canvas, { labels, datasets, valueUnit, decimals = 0, min, max
           grace: min == null ? '8%' : 0,
           grid: { color: cssVar('--grid') },
           border: { display: false },
-          ticks: { color: muted, maxTicksLimit: 5 },
+          ticks: stepSize ? { color: muted, stepSize } : { color: muted, maxTicksLimit: 5 },
         },
       },
     },
@@ -520,6 +611,16 @@ function renderDetail() {
   const uv = col('uv_index');
   const isDay = col('is_day');
 
+  const times = idx.map((k) => H.time[k]);
+  const aCol = (key) => airSeries(state.air, times, key);
+  const aqi = aCol('european_aqi');
+  const hasAir = aqi.some((v) => !missing(v));
+  const pm25 = aCol('pm2_5'), pm10 = aCol('pm10'), o3 = aCol('ozone'), no2 = aCol('nitrogen_dioxide');
+  const pollen = POLLEN.map(([key, name]) => ({ name, values: aCol(key) }))
+    .map((p) => ({ ...p, k: argMax(p.values) }))
+    .filter((p) => p.k >= 0 && p.values[p.k] > 0)
+    .sort((a, b) => b.values[b.k] - a.values[a.k]);
+
   // Night shading: precise sunrise/sunset when they fall on this date, else polar day/night.
   let night = null;
   const sr = d.sunrise[i], ss = d.sunset[i];
@@ -572,6 +673,32 @@ function renderDetail() {
   const kVis = argMin(vis);
   if (kVis >= 0 && vis[kVis] < 1000) hi.push(`🌫️ Poor visibility around <b>${hours[kVis]}</b> (${fmt.dist(vis[kVis])}).`);
 
+  const kAqi = argMax(aqi);
+  let mainPollutant = null;
+  if (hasAir) {
+    const subs = POLLUTANTS.map(([key, name]) => ({ name, v: aCol(`european_aqi_${key}`)[kAqi] }))
+      .filter((s) => !missing(s.v)).sort((a, b) => b.v - a.v);
+    mainPollutant = subs.length ? subs[0].name : null;
+    const best = aqiBand(aqi[argMin(aqi)]).label;
+    const worst = aqiBand(aqi[kAqi]).label;
+    const span = best === worst ? `<b>${worst}</b> all day` : `between <b>${best}</b> and <b>${worst}</b>`;
+    const lastAir = aqi.reduce((last, v, k) => (missing(v) ? last : k), -1);
+    const partial = lastAir < hours.length - 1 ? ` (forecast only runs until ${hours[lastAir]})` : '';
+    const worstText = best === worst ? '' : `, worst around ${hours[kAqi]} (${Math.round(aqi[kAqi])})`;
+    const warn = aqi[kAqi] > 60 ? ' — consider limiting time outdoors' : '';
+    hi.push(`🍃 Air quality ${span}${worstText}${mainPollutant ? `, mainly ${mainPollutant}` : ''}${partial}${warn}.`);
+  } else {
+    hi.push('🍃 No air-quality forecast for this day yet (it covers about the next 4–5 days).');
+  }
+
+  const notablePollen = pollen.filter((p) => p.values[p.k] >= 10);
+  if (notablePollen.length) {
+    const parts = notablePollen.map((p) => `${p.name} <b>${pollenLevel(p.values[p.k])}</b> (peak ${Math.round(p.values[p.k])} grains/m³ around ${hours[p.k]})`);
+    hi.push(`🌼 Pollen: ${parts.join(', ')}.`);
+  } else if (pollen.length) {
+    hi.push('🌼 Pollen levels low.');
+  }
+
   // ----- Summary tiles -----
   const daylight = d.daylight_duration[i];
   const dlText = missing(daylight) ? '–' : `${Math.floor(daylight / 3600)}h ${Math.round((daylight % 3600) / 60)}m`;
@@ -588,6 +715,8 @@ function renderDetail() {
     tile('Cloud cover', fmt.pct(avg(cloud)), 'average'),
     tile('Daylight', dlText, sr && ss ? `${timeOf(sr)} – ${timeOf(ss)}` : ''),
     tile('UV index', missing(d.uv_index_max[i]) ? '–' : round1(d.uv_index_max[i]), 'max'),
+    tile('Air quality', hasAir ? aqiBadge(aqi[kAqi]) : '–',
+      hasAir ? `worst${mainPollutant ? ` · ${mainPollutant}` : ''}` : 'no forecast yet'),
   ].join('');
 
   // ----- Hour strip -----
@@ -621,6 +750,17 @@ function renderDetail() {
         <td>${fmt.pct(cloud[k])}</td>
         <td>${missing(uv[k]) ? '–' : round1(uv[k])}</td>
         <td>${fmt.dist(vis[k])}</td>
+        ${hasAir ? `
+        <td>${aqiBadge(aqi[k])}</td>
+        <td>${missing(pm25[k]) ? '–' : round1(pm25[k])}</td>
+        <td>${missing(pm10[k]) ? '–' : round1(pm10[k])}</td>
+        <td>${missing(o3[k]) ? '–' : Math.round(o3[k])}</td>
+        <td>${missing(no2[k]) ? '–' : round1(no2[k])}</td>` : ''}
+        ${pollen.length ? `<td>${(() => {
+          const top = pollen.map((p) => ({ name: p.name, v: p.values[k] })).filter((p) => !missing(p.v))
+            .sort((a, b) => b.v - a.v)[0];
+          return top && top.v > 0 ? `${top.name} ${Math.round(top.v)}` : '–';
+        })()}</td>` : ''}
       </tr>`;
   }).join('');
 
@@ -662,7 +802,10 @@ function renderDetail() {
         ${hasSnow ? chartCard('ch-snow', `Snowfall (${unit.snow()})`) : ''}
         ${chartCard('ch-wind', `Wind (${unit.speed()})`)}
         ${chartCard('ch-air', 'Humidity & cloud cover (%)')}
+        ${hasAir ? chartCard('ch-aqi', 'Air quality (European AQI)') : ''}
+        ${hasAir ? chartCard('ch-pm', 'Particulate matter (µg/m³)') : ''}
       </div>
+      ${hasAir ? '<p class="legend-note">European AQI bands: 0–20 good · 20–40 fair · 40–60 moderate · 60–80 poor · 80–100 very poor · 100+ extremely poor. Pollutant values in µg/m³.</p>' : ''}
 
       <section class="table-section">
         <h3>Hourly table</h3>
@@ -671,6 +814,8 @@ function renderDetail() {
             <thead><tr>
               <th>Time</th><th>Conditions</th><th>Temp</th><th>Feels like</th><th>Rain chance</th><th>Precip.</th>
               ${hasSnow ? '<th>Snow</th>' : ''}<th>Wind</th><th>Gusts</th><th>Humidity</th><th>Clouds</th><th>UV</th><th>Visibility</th>
+              ${hasAir ? '<th>Air (EU AQI)</th><th>PM2.5</th><th>PM10</th><th>O₃</th><th>NO₂</th>' : ''}
+              ${pollen.length ? '<th>Top pollen</th>' : ''}
             </tr></thead>
             <tbody>${rows}</tbody>
           </table>
@@ -722,6 +867,20 @@ function renderDetail() {
       lineSeries('Cloud cover', cloud, s2),
     ],
   }));
+  if (hasAir) {
+    charts.push(makeChart(document.getElementById('ch-aqi'), {
+      labels: hours, valueUnit: '', min: 0, suggestedMax: 60, stepSize: 20, shade,
+      describe: (v) => aqiBand(v)?.label,
+      datasets: [barSeries('European AQI', aqi, s1)],
+    }));
+    charts.push(makeChart(document.getElementById('ch-pm'), {
+      labels: hours, valueUnit: 'µg/m³', decimals: 1, min: 0, shade,
+      datasets: [
+        lineSeries('PM2.5', pm25, s1),
+        lineSeries('PM10', pm10, s2),
+      ],
+    }));
+  }
 }
 
 // Re-draw charts in the right colors when the OS switches light/dark.
