@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World Weather Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <div id="map" aria-label="World map — click a location to see its weather"></div>
+
+    <section id="detail" class="detail" hidden aria-label="Hourly breakdown for the selected day"></section>
+
+    <aside class="panel">
+      <header class="panel-header">
+        <h1>World Weather</h1>
+        <div class="unit-toggle" role="group" aria-label="Units">
+          <button type="button" data-units="metric">°C</button>
+          <button type="button" data-units="imperial">°F</button>
+        </div>
+      </header>
+
+      <div id="content">
+        <div class="empty">
+          <div class="empty-icon">🗺️</div>
+          <p>Click anywhere on the map to see the current weather and 7-day forecast.</p>
+        </div>
+      </div>
+
+      <footer class="panel-footer">
+        Weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> ·
+        Places: <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noopener">Nominatim</a>
+      </footer>
+    </aside>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
