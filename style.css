@@ -211,6 +211,94 @@ html, body {
 
 .wind-arrow { display: inline-block; }
 
+/* About this place */
+.about-btn {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.about-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+}
+.modal[hidden] { display: none; }
+.modal-backdrop { position: absolute; inset: 0; background: rgba(5, 10, 20, 0.55); }
+.modal-dialog {
+  position: relative;
+  width: min(640px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+body.modal-open { overflow: hidden; }
+.modal-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  background: var(--panel);
+}
+
+.about-photo { margin: 0; }
+.about-photo img {
+  display: block;
+  width: 100%;
+  height: 300px;
+  object-fit: cover;
+  border-radius: 14px 14px 0 0;
+  background: var(--card);
+}
+.about-photo figcaption {
+  font-size: 0.75rem;
+  color: var(--muted);
+  padding: 6px 20px 0;
+  overflow-wrap: anywhere;
+}
+.about-photo figcaption a, .about-footer a { color: var(--accent); }
+
+.about-body { padding: 16px 20px 20px; }
+.about-body h2 { margin: 0; font-size: 1.4rem; padding-right: 40px; }
+.about-photo + .about-body h2 { padding-right: 0; }
+.about-body .coords { color: var(--muted); font-size: 0.88rem; margin-top: 2px; }
+.about-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.about-text { margin-top: 12px; line-height: 1.55; }
+.about-text p { margin: 0 0 10px; }
+.about-facts { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin: 14px 0 0; }
+.about-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+.about-empty { text-align: center; padding: 40px 24px; }
+.about-empty h2 { padding-right: 0; }
+
+@media (max-width: 600px) {
+  .modal { padding: 0; place-items: stretch; }
+  .modal-dialog { width: 100%; max-height: 100vh; border-radius: 0; border: 0; }
+  .about-photo img { height: 220px; border-radius: 0; }
+}
+
 /* Air quality */
 .muted { color: var(--muted); }
 .aqi { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }

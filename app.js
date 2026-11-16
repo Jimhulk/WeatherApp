@@ -96,6 +96,15 @@ function hourOf(iso) {
 }
 const timeOf = (iso) => iso.slice(11, 16); // already local to the location
 
+// Sunrise/sunset for daily index i. In polar night / midnight sun the API
+// reports "00:00" for both, so use the daylight duration to tell.
+function sunInfo(daily, i) {
+  const dl = daily.daylight_duration?.[i];
+  if (dl === 0) return { polar: 'night', rise: 'None', set: 'None', note: 'Polar night' };
+  if (dl >= 86340) return { polar: 'day', rise: 'None', set: 'None', note: 'Midnight sun' };
+  return { polar: null, rise: timeOf(daily.sunrise[i]), set: timeOf(daily.sunset[i]) };
+}
+
 function parseDate(dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number);
   return new Date(y, m - 1, d);
@@ -125,7 +134,7 @@ map.on('click', (e) => {
   const { lat, lng } = e.latlng.wrap();
   if (marker) marker.setLatLng(e.latlng);
   else marker = L.marker(e.latlng).addTo(map);
-  loadLocation(lat, lng);
+  loadLocation(lat, lng, lookupZoomFor(map.getZoom()));
 });
 
 // ---------- Data fetching ----------
@@ -145,21 +154,105 @@ async function fetchWeather(lat, lon, signal) {
     timezone: 'auto',
     forecast_days: '7',
   });
-  const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`, { signal });
+  const url = `https://api.open-meteo.com/v1/forecast?${params}`;
+  let res = await fetch(url, { signal });
+  if (res.status === 429 || res.status >= 500) {
+    // Temporary hiccup (busy / rate-limited): wait a moment and retry once.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+    res = await fetch(url, { signal });
+  }
   if (!res.ok) throw new Error(`Weather service returned ${res.status}`);
   return res.json();
 }
 
-async function fetchPlaceName(lat, lon, signal) {
+// ---------- Reverse geocoding (Nominatim) ----------
+// Lookup detail follows the map: zoomed in you're pointing at a village or
+// neighbourhood, zoomed out at a city or area.
+const DETAIL_MAP_ZOOM = 11;   // map zoom from which clicks resolve to villages
+const lookupZoomFor = (mapZoom) => (mapZoom >= DETAIL_MAP_ZOOM ? 14 : 10);
+
+// Result types that are actual places (vs. a road, farm, building, ...).
+const PLACE_TYPES = new Set([
+  'city', 'town', 'village', 'hamlet', 'isolated_dwelling', 'suburb', 'neighbourhood', 'quarter',
+  'city_district', 'borough', 'municipality', 'island', 'islet', 'locality', 'county', 'district',
+  'subdistrict', 'state_district', 'region', 'province', 'archipelago',
+]);
+// Large areas: only used as a last resort ("showing the region"), after nearby articles.
+const COARSE_TYPES = new Set(['state', 'territory', 'country']);
+
+// Nominatim's usage policy allows at most 1 request per second; queue calls.
+let nextNominatimAt = 0;
+async function nominatimReverse(lat, lon, zoom, signal) {
+  const wait = Math.max(0, nextNominatimAt - Date.now());
+  nextNominatimAt = Date.now() + wait + 1100;
+  if (wait) {
+    await new Promise((resolve, reject) => {
+      const t = setTimeout(resolve, wait);
+      signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); }, { once: true });
+    });
+  }
+  const params = new URLSearchParams({
+    format: 'jsonv2', lat, lon, zoom: String(zoom), extratags: '1', namedetails: '1', 'accept-language': 'en',
+  });
+  const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`, { signal });
+  if (!res.ok) return null;
+  const j = await res.json();
+  return j.error || !j.address ? null : j;
+}
+
+// The Wikidata / Wikipedia tags of a Nominatim result, if it is a real place.
+function placeTags(j) {
+  if (!j || !(PLACE_TYPES.has(j.addresstype) || COARSE_TYPES.has(j.addresstype))) return null;
+  const et = j.extratags || {};
+  const nd = j.namedetails || {};
+  const tag = /^([a-z][a-z0-9-]*):(.+)$/.exec(et.wikipedia || '');
+  return {
+    coarse: COARSE_TYPES.has(j.addresstype),
+    name: nd['name:en'] || j.name,
+    names: [j.name, nd['name:en'], nd.name].filter(Boolean),
+    // every name variant the map has (all languages, old/alt names), for sanity checks
+    allNames: [j.name, ...Object.values(nd)].filter(Boolean),
+    qid: /^Q\d+$/.test(et.wikidata || '') ? et.wikidata : null,
+    wikiLang: tag ? tag[1] : null,
+    wikiTitle: tag ? tag[2] : null,
+  };
+}
+
+const sameOrContains = (outer, inner) => normName(outer).includes(normName(inner));
+// First-level region; some countries use territories (Australia, Canada, India).
+const stateOf = (a) => a.state || a.territory || a.province || a.region;
+
+async function fetchPlace(lat, lon, zoom, signal) {
   try {
-    const params = new URLSearchParams({ format: 'jsonv2', lat, lon, zoom: '10', 'accept-language': 'en' });
-    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`, { signal });
-    if (!res.ok) return null;
-    const j = await res.json();
-    if (j.error || !j.address) return null;
+    const j = await nominatimReverse(lat, lon, zoom, signal);
+    if (!j) return null;
     const a = j.address;
-    const local = a.city || a.town || a.village || a.hamlet || a.municipality || a.county;
-    return [local, a.state, a.country].filter(Boolean).join(', ') || j.display_name || null;
+    const place = placeTags(j);
+    const settlement = a.hamlet || a.village || a.town || a.city || a.suburb || a.neighbourhood || a.municipality || a.county;
+    const primary = place ? place.name : settlement;
+    // Add the containing town/city when it says something new
+    // ("Kolonaki, Athens", but not "Achladokampos, Municipal Unit of Achladokampos").
+    const parent = a.city || a.town;
+    const showParent = parent && primary && !sameOrContains(parent, primary) && !sameOrContains(primary, parent);
+    // Drop repeats, e.g. "Cairo, Cairo, Egypt" (city and governorate share a name).
+    const parts = [];
+    for (const p of [primary, showParent ? parent : null, stateOf(a), a.country]) {
+      if (p && !parts.some((q) => normName(q) === normName(p))) parts.push(p);
+    }
+    return {
+      label: parts.join(', ') || j.display_name || null,
+      // Containing town/city names, tried before the coarser area lookup
+      // (e.g. "Longyearbyen" for a click on one of its neighbourhoods).
+      parentNames: showParent ? [parent] : [],
+      zoom,
+      place, // tags of the exact place, or null if the click resolved to e.g. a road
+      // Names of the spot itself (not its parent city), for matching nearby articles.
+      names: (place ? place.names : [settlement]).filter(Boolean),
+      region: [stateOf(a), a.country].filter(Boolean).join(', '),
+      stateName: stateOf(a) || '',
+      cc: (a.country_code || '').toLowerCase(),
+    };
   } catch (err) {
     if (err.name === 'AbortError') throw err;
     return null; // place name is optional — weather still shows
@@ -240,26 +333,33 @@ function dailyWorstAqi(air, date) {
   return worst;
 }
 
-async function loadLocation(lat, lon) {
+async function loadLocation(lat, lon, lookupZoom = 10) {
   if (controller) controller.abort();
   controller = new AbortController();
   const { signal } = controller;
 
   closeDay();
+  closeAbout();
+  // Forget the previous spot right away, so nothing (e.g. the °C/°F toggle)
+  // can redraw its weather while this one loads or after it fails.
+  state = null;
+  lastRequest = { lat, lon, lookupZoom };
   content.innerHTML = '<div class="status"><div class="spinner"></div>Loading weather…</div>';
   try {
-    const [data, place, air] = await Promise.all([
+    const [data, geo, air] = await Promise.all([
       fetchWeather(lat, lon, signal),
-      fetchPlaceName(lat, lon, signal),
+      fetchPlace(lat, lon, lookupZoom, signal),
       fetchAirQuality(lat, lon, signal),
     ]);
-    state = { lat, lon, place, data, air };
+    state = { lat, lon, place: geo && geo.label, geo, data, air };
     render();
   } catch (err) {
     if (err.name === 'AbortError') return;
-    content.innerHTML = `<div class="status error">Couldn't load weather: ${escapeHtml(err.message)}</div>`;
+    content.innerHTML = `<div class="status error">Couldn't load weather: ${escapeHtml(err.message)}<br><br>
+      <button type="button" class="about-btn" id="retry-weather">Try again</button></div>`;
   }
 }
+let lastRequest = null; // for "Try again" after a failed load
 
 // ---------- Side panel ----------
 function dailyMeans(hourly, dates) {
@@ -336,6 +436,7 @@ function render() {
     <div class="place">
       <h2>${escapeHtml(place || 'Unnamed location')}</h2>
       <div class="coords">${coords} · local time ${timeOf(c.time)} (${escapeHtml(data.timezone_abbreviation || data.timezone)})</div>
+      <button type="button" class="about-btn" id="about-btn">📖 About this place</button>
     </div>
 
     <div class="current">
@@ -354,8 +455,12 @@ function render() {
       ${stat('Precipitation', fmt.precip(c.precipitation))}
       ${stat('Rain chance today', fmt.pct(d.precipitation_probability_max[0]))}
       ${stat('Pressure', `${Math.round(c.pressure_msl)} hPa`)}
-      ${stat('Sunrise', timeOf(d.sunrise[0]))}
-      ${stat('Sunset', timeOf(d.sunset[0]))}
+      ${(() => {
+        const sun = sunInfo(d, 0);
+        return sun.polar
+          ? stat('Sunrise', `${sun.rise} <span class="muted">· ${sun.note.toLowerCase()}</span>`) + stat('Sunset', sun.set)
+          : stat('Sunrise', sun.rise) + stat('Sunset', sun.set);
+      })()}
     </div>
 
     ${air && air.current && !missing(air.current.european_aqi) ? `
@@ -378,6 +483,11 @@ function render() {
 }
 
 content.addEventListener('click', (e) => {
+  if (e.target.closest('#about-btn')) { openAbout(); return; }
+  if (e.target.closest('#retry-weather') && lastRequest) {
+    loadLocation(lastRequest.lat, lastRequest.lon, lastRequest.lookupZoom);
+    return;
+  }
   const card = e.target.closest('.day.selectable');
   if (card) openDay(Number(card.dataset.day));
 });
@@ -431,7 +541,9 @@ detail.addEventListener('click', (e) => {
   if (nav && !nav.disabled) openDay(selectedDay + Number(nav.dataset.nav));
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && selectedDay != null) closeDay();
+  if (e.key !== 'Escape') return;
+  if (!aboutModal.hidden) closeAbout();      // the modal sits on top, close it first
+  else if (selectedDay != null) closeDay();
 });
 
 function cssVar(name) {
@@ -701,7 +813,13 @@ function renderDetail() {
 
   // ----- Summary tiles -----
   const daylight = d.daylight_duration[i];
-  const dlText = missing(daylight) ? '–' : `${Math.floor(daylight / 3600)}h ${Math.round((daylight % 3600) / 60)}m`;
+  const sun = sunInfo(d, i);
+  const dlText = missing(daylight) ? '–'
+    : sun.polar === 'night' ? 'None'
+    : sun.polar === 'day' ? '24h'
+    : `${Math.floor(daylight / 3600)}h ${Math.round((daylight % 3600) / 60)}m`;
+  if (sun.polar === 'night') hi.push('🌑 <b>Polar night</b> — the sun does not rise today.');
+  if (sun.polar === 'day') hi.push('🌞 <b>Midnight sun</b> — the sun does not set today.');
   const tile = (label, value, sub = '') => `<div class="stat"><div class="label">${label}</div><div class="value">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
   const minOf = (vals) => { const k = argMin(vals); return k < 0 ? null : vals[k]; };
   const maxOf = (vals) => { const k = argMax(vals); return k < 0 ? null : vals[k]; };
@@ -713,7 +831,7 @@ function renderDetail() {
     tile('Wind', fmt.speed(d.wind_speed_10m_max[i]), `gusts ${fmt.speed(d.wind_gusts_10m_max[i])}`),
     tile('Humidity', `${fmt.pct(minOf(hum))}–${fmt.pct(maxOf(hum))}`, 'range'),
     tile('Cloud cover', fmt.pct(avg(cloud)), 'average'),
-    tile('Daylight', dlText, sr && ss ? `${timeOf(sr)} – ${timeOf(ss)}` : ''),
+    tile('Daylight', dlText, sun.polar ? sun.note : `${sun.rise} – ${sun.set}`),
     tile('UV index', missing(d.uv_index_max[i]) ? '–' : round1(d.uv_index_max[i]), 'max'),
     tile('Air quality', hasAir ? aqiBadge(aqi[kAqi]) : '–',
       hasAir ? `worst${mainPollutant ? ` · ${mainPollutant}` : ''}` : 'no forecast yet'),
@@ -909,6 +1027,457 @@ darkQuery.addEventListener('change', () => {
 });
 syncThemeButton();
 
+// ---------- About this place (Wikipedia + Wikidata, loaded on demand) ----------
+const aboutModal = document.getElementById('about');
+const aboutDialog = aboutModal.querySelector('.modal-dialog');
+const aboutCache = new Map(); // "lat,lon" -> Promise<result|null>
+let aboutKey = null;          // which spot the open modal is showing
+let aboutResult = null;       // last rendered result (re-rendered on unit change)
+
+// Main Wikipedia language per country, for the "local language" fallback when
+// the place itself carries no language hint. English is always tried first.
+const COUNTRY_LANG = {
+  gr: 'el', cy: 'el', ru: 'ru', by: 'be', ua: 'uk', de: 'de', at: 'de', li: 'de', fr: 'fr', mc: 'fr',
+  es: 'es', mx: 'es', ar: 'es', co: 'es', cl: 'es', pe: 'es', ve: 'es', ec: 'es', bo: 'es',
+  py: 'es', uy: 'es', cu: 'es', gt: 'es', hn: 'es', ni: 'es', cr: 'es', pa: 'es', do: 'es', sv: 'es',
+  pt: 'pt', br: 'pt', ao: 'pt', mz: 'pt', it: 'it', sm: 'it', nl: 'nl', pl: 'pl', cz: 'cs', sk: 'sk',
+  hu: 'hu', ro: 'ro', md: 'ro', bg: 'bg', rs: 'sr', me: 'sr', hr: 'hr', ba: 'bs', si: 'sl', mk: 'mk',
+  al: 'sq', xk: 'sq', tr: 'tr', se: 'sv', no: 'no', dk: 'da', fi: 'fi', is: 'is', ee: 'et', lv: 'lv',
+  lt: 'lt', ge: 'ka', am: 'hy', az: 'az', kz: 'kk', uz: 'uz', kg: 'ky', tj: 'tg', tm: 'tk', mn: 'mn',
+  cn: 'zh', tw: 'zh', jp: 'ja', kr: 'ko', kp: 'ko', vn: 'vi', th: 'th', la: 'lo', kh: 'km', mm: 'my',
+  id: 'id', my: 'ms', ph: 'tl', ir: 'fa', af: 'fa', iq: 'ar', sa: 'ar', ae: 'ar', qa: 'ar', kw: 'ar',
+  bh: 'ar', om: 'ar', ye: 'ar', jo: 'ar', sy: 'ar', lb: 'ar', eg: 'ar', ly: 'ar', tn: 'ar', dz: 'ar',
+  ma: 'ar', sd: 'ar', il: 'he', in: 'hi', pk: 'ur', bd: 'bn', np: 'ne', lk: 'si', et: 'am', so: 'so',
+};
+
+const normName = (s) => ` ${(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+function languageName(code) {
+  try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code; } catch (_) { return code; }
+}
+
+async function wikiApi(lang, params) {
+  if (!/^[a-z][a-z0-9-]*$/.test(lang)) throw new Error(`Unexpected wiki language "${lang}"`);
+  const q = new URLSearchParams({ ...params, format: 'json', formatversion: '2', origin: '*' });
+  const res = await fetch(`https://${lang}.wikipedia.org/w/api.php?${q}`);
+  if (!res.ok) throw new Error(`Wikipedia returned ${res.status}`);
+  return res.json();
+}
+
+// withClaims=false fetches only the article links: a country's full entry is ~1 MB.
+async function wikidataEntity(qid, withClaims = true) {
+  if (!qid) return null;
+  const q = new URLSearchParams({
+    action: 'wbgetentities', ids: qid, props: withClaims ? 'sitelinks|claims|labels|aliases' : 'sitelinks', format: 'json', origin: '*',
+  });
+  const res = await fetch(`https://www.wikidata.org/w/api.php?${q}`);
+  if (!res.ok) throw new Error(`Wikidata returned ${res.status}`);
+  const e = (await res.json()).entities?.[qid];
+  return e && !('missing' in e) ? e : null;
+}
+
+// Best statement for a property: the most recent one (by its P585 "point in
+// time"), preferring "preferred" rank on ties. Rank alone isn't enough — e.g.
+// Yakutsk's preferred population is from 2018 while a 2021 census exists.
+function bestClaim(entity, pid) {
+  const all = (entity?.claims?.[pid] || []).filter((c) => c.rank !== 'deprecated' && c.mainsnak?.datavalue);
+  if (!all.length) return null;
+  const when = (c) => c.qualifiers?.P585?.[0]?.datavalue?.value?.time || '';
+  const pref = (c) => (c.rank === 'preferred' ? 1 : 0);
+  return all.slice().sort((a, b) => when(b).localeCompare(when(a)) || pref(b) - pref(a))[0];
+}
+
+function entityFacts(entity) {
+  const facts = {};
+  const pop = bestClaim(entity, 'P1082');
+  if (pop) {
+    facts.population = Number(pop.mainsnak.datavalue.value.amount);
+    const t = pop.qualifiers?.P585?.[0]?.datavalue?.value?.time;
+    if (t) facts.populationYear = t.slice(1, 5);
+  }
+  const elev = bestClaim(entity, 'P2044');
+  if (elev) {
+    const v = elev.mainsnak.datavalue.value;
+    const n = Number(v.amount);
+    if (/Q11573$/.test(v.unit)) facts.elevationM = n;          // metre
+    else if (/Q3710$/.test(v.unit)) facts.elevationM = n * 0.3048; // foot
+  }
+  const img = bestClaim(entity, 'P18');
+  if (img) facts.image = img.mainsnak.datavalue.value;
+  return facts;
+}
+
+// Local languages to try after English: the country's main language first,
+// then the language the map data links to (which is sometimes an odd one,
+// e.g. Tajik for a Russian village).
+const localLangs = (p, cc) => [...new Set([COUNTRY_LANG[cc], p?.wikiLang].filter(Boolean))];
+
+// The map data occasionally links a place to the wrong Wikidata item (e.g.
+// "Tesker" in Niger -> Dakoro Department, ~500 km away). Accept the article if
+//  - its title shares one of the place's names, or
+//  - one of Wikidata's own names for the item (any language) matches one of the
+//    map's names (e.g. "Мамско-Чуйский район" for "Mamsko-Chuysky District"), or
+//  - it lies within 100 km of the click.
+async function plausibleArticle(a, p, lat, lon) {
+  const mapNames = (p.allNames || p.names || []).map(coreName).filter((c) => c.length >= 3);
+  const t = ` ${coreName(a.title)} `;
+  if (mapNames.some((c) => t.includes(` ${c} `))) return true;
+  const e = a.entity;
+  if (e) {
+    const wdNames = [
+      ...Object.values(e.labels || {}).map((l) => l.value),
+      ...Object.values(e.aliases || {}).flat().map((l) => l.value),
+    ].map(coreName);
+    if (wdNames.some((w) => mapNames.includes(w))) return true;
+  }
+  const j = await wikiApi(a.lang, {
+    action: 'query', prop: 'coordinates', coprimary: 'primary', titles: a.title, redirects: '1',
+  }).catch(() => null);
+  const c = j?.query?.pages?.[0]?.coordinates?.[0];
+  return !c || distanceM(lat, lon, c.lat, c.lon) <= 100000;
+}
+
+// The article for one place's tags: English, else a local-language one.
+async function articleForPlace(p, cc, lat, lon) {
+  let a = null;
+  if (p.qid) {
+    const entity = await wikidataEntity(p.qid, !p.coarse).catch(() => null);
+    const links = entity?.sitelinks || {};
+    if (links.enwiki) a = { lang: 'en', title: links.enwiki.title, entity };
+    else {
+      for (const lang of localLangs(p, cc)) {
+        const local = links[`${lang.replace(/-/g, '_')}wiki`];
+        if (local) { a = { lang, title: local.title, entity }; break; }
+      }
+    }
+  } else if (p.wikiLang && p.wikiTitle) {
+    // Only a Wikipedia tag: look for an English version, then the country's language.
+    const j = await wikiApi(p.wikiLang, {
+      action: 'query', prop: 'langlinks', lllimit: 'max', titles: p.wikiTitle, redirects: '1',
+    }).catch(() => null);
+    const page = j?.query?.pages?.[0];
+    // The map data can point at a page that doesn't exist (e.g. "pt:Pante-Macassar",
+    // the real one is "Pante Macassar"): then move on to the other fallbacks.
+    if (!page || page.missing || page.invalid) return null;
+    const links = page.langlinks || [];
+    const find = (lang) => links.find((l) => l.lang === lang)?.title;
+    const country = COUNTRY_LANG[cc];
+    if (find('en')) a = { lang: 'en', title: find('en') };
+    else if (country && country !== p.wikiLang && find(country)) a = { lang: country, title: find(country) };
+    else a = { lang: p.wikiLang, title: page.title };
+  }
+  if (a && !p.coarse && !(await plausibleArticle(a, p, lat, lon))) return null;
+  return a;
+}
+
+// Great-circle distance in metres.
+function distanceM(lat1, lon1, lat2, lon2) {
+  const rad = Math.PI / 180;
+  const a = Math.sin((lat2 - lat1) * rad / 2) ** 2 +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin((lon2 - lon1) * rad / 2) ** 2;
+  return 6371000 * 2 * Math.asin(Math.sqrt(a));
+}
+
+// Places the map data doesn't link to Wikidata (e.g. Florencia, Colombia):
+// search Wikipedia by name, accepting only an article whose title carries the
+// name and whose coordinates are within 50 km of the click.
+// Generic administrative words that aren't part of a place's actual name
+// ("Tazhong Town" -> "Tazhong", "Municipal Unit of Lerna" -> "Lerna").
+const ADMIN_WORDS = /\b(municipal unit of|municipality of|rural district|subdistrict|district|township|town|village|municipality|county|city|commune|parish|rayon|prefecture)\b/g;
+const coreName = (name) => normName(name).replace(ADMIN_WORDS, ' ').replace(/\s+/g, ' ').trim();
+
+async function searchByName(lat, lon, names, langs, context = '') {
+  // "Florencia" alone returns actresses; "Florencia Caquetá" returns the city.
+  const queries = names.flatMap((name) => (context ? [[name, `${name} ${context}`], [name, name]] : [[name, name]]));
+  for (const lang of langs) {
+    for (const [name, query] of queries) {
+      const n = ` ${coreName(name)} `;
+      if (n.trim().length < 3) continue;
+      const j = await wikiApi(lang, {
+        action: 'query', generator: 'search', gsrsearch: query, gsrlimit: '10', gsrnamespace: '0',
+        prop: 'coordinates', coprimary: 'primary',
+      }).catch(() => null);
+      const hits = (j?.query?.pages || [])
+        .filter((p) => p.coordinates?.[0] && normName(p.title).includes(n))
+        .map((p) => ({ title: p.title, dist: distanceM(lat, lon, p.coordinates[0].lat, p.coordinates[0].lon) }))
+        .filter((h) => h.dist <= 50000)
+        .sort((a, b) => a.dist - b.dist);
+      if (hits.length) return { lang, ...hits[0] };
+    }
+  }
+  return null;
+}
+
+// Decide which article describes the clicked spot, most specific first:
+//  1. the exact place's own article (village, neighbourhood, city, ...)
+//  2. a nearby article whose title matches the place's name, or a name search
+//  3. the containing town/city, or the wider area's article — zoomed-in clicks
+//  4. the nearest article within 10 km
+//  5. the region (state / province) as a last resort
+async function chooseArticle(lat, lon, geo) {
+  const cc = geo?.cc;
+  const langs = ['en', ...localLangs(geo?.place, cc)].filter((l, i, arr) => arr.indexOf(l) === i);
+  if (geo?.place && !geo.place.coarse) {
+    const a = await articleForPlace(geo.place, cc, lat, lon);
+    if (a) return { ...a, kind: 'place' };
+  }
+
+  // Nearby articles (10 km), fetched once and reused by steps 2 and 4. A title
+  // matching a known name wins over a merely closer one ("Tikopia" beats
+  // "Tikopia language" at 0 m).
+  let nearby;
+  const nearbyHits = async () => {
+    if (nearby) return nearby;
+    nearby = [];
+    for (const lang of langs) {
+      const j = await wikiApi(lang, {
+        action: 'query', list: 'geosearch', gscoord: `${lat}|${lon}`, gsradius: '10000', gslimit: '20', gsprop: 'dim',
+      }).catch(() => null);
+      const hits = j?.query?.geosearch || [];
+      if (hits.length) { nearby = hits.map((h) => ({ ...h, lang })); break; }
+    }
+    return nearby;
+  };
+  const bestMatch = (hits, names) => {
+    const ns = names.map(normName);
+    const score = (title) => {
+      const t = normName(title);
+      if (ns.includes(t)) return 0;
+      if (ns.some((n) => n.includes(t))) return 1;
+      return 2;
+    };
+    const sorted = hits.slice().sort((a, b) => score(a.title) - score(b.title) || a.dist - b.dist);
+    return sorted.length ? { hit: sorted[0], matched: score(sorted[0].title) < 2 } : null;
+  };
+  // Without a name match: among articles close to the nearest one, prefer the
+  // biggest feature (a mountain or island over a museum or statue), then the
+  // nearest, and on an exact tie the shortest title — so "Mount Everest" beats
+  // "1963 American Mount Everest expedition" (same spot), and "McMurdo Station"
+  // (185 m) beats "Icestock" (239 m).
+  const bestNearby = (hits) => {
+    if (!hits.length) return null;
+    const nearest = Math.min(...hits.map((h) => h.dist));
+    const close = hits.filter((h) => h.dist <= Math.max(500, nearest * 2));
+    const dim = (h) => Number.parseFloat(h.dim) || 0;
+    return close.sort((a, b) => dim(b) - dim(a) || a.dist - b.dist || a.title.length - b.title.length)[0];
+  };
+
+  const ownNames = geo?.place?.coarse ? [] : (geo?.names || []);
+  const own = bestMatch(await nearbyHits(), ownNames);
+  if (own?.matched) return { lang: own.hit.lang, title: own.hit.title, kind: 'place', dist: own.hit.dist };
+
+  // The place has a name but no Wikidata link: search for it by name.
+  if (ownNames.length && !geo.place?.qid) {
+    const s = await searchByName(lat, lon, ownNames, langs, geo.stateName);
+    if (s) return { lang: s.lang, title: s.title, kind: 'place', dist: s.dist };
+  }
+
+  // The containing town/city named in the panel, e.g. Longyearbyen.
+  if (geo?.parentNames?.length) {
+    const m = bestMatch(await nearbyHits(), geo.parentNames);
+    if (m?.matched) {
+      return { lang: m.hit.lang, title: m.hit.title, kind: geo.place ? 'wider' : 'place', narrowName: geo.place?.name, dist: m.hit.dist };
+    }
+  }
+
+  if (geo && geo.zoom > 10) {
+    const wider = placeTags(await nominatimReverse(lat, lon, 10).catch(() => null));
+    if (wider && !wider.coarse && (!geo.place || wider.qid !== geo.place.qid)) {
+      const a = await articleForPlace(wider, cc, lat, lon);
+      if (a) return { ...a, kind: geo.place ? 'wider' : 'place', narrowName: geo.place?.name };
+      const m = bestMatch(await nearbyHits(), wider.names);
+      if (m?.matched) {
+        return { lang: m.hit.lang, title: m.hit.title, kind: geo.place ? 'wider' : 'place', narrowName: geo.place?.name, dist: m.hit.dist };
+      }
+    }
+  }
+
+  const near = bestNearby(await nearbyHits());
+  if (near) return { lang: near.lang, title: near.title, kind: 'nearby', dist: near.dist };
+
+  // Last resort on land: the state / province the spot lies in.
+  if (geo) {
+    const region = geo.place?.coarse ? geo.place : placeTags(await nominatimReverse(lat, lon, 5).catch(() => null));
+    if (region) {
+      const a = await articleForPlace(region, cc, lat, lon);
+      if (a) return { ...a, kind: 'region' };
+    }
+  }
+  return null;
+}
+
+async function imageCredit(lang, file) {
+  const j = await wikiApi(lang, {
+    action: 'query', titles: `File:${file}`, prop: 'imageinfo', iiprop: 'extmetadata|url',
+    iiextmetadatafilter: 'Artist|LicenseShortName',
+  }).catch(() => null);
+  const ii = j?.query?.pages?.[0]?.imageinfo?.[0];
+  if (!ii) return null;
+  const meta = ii.extmetadata || {};
+  // Artist is HTML; keep only its text.
+  const artist = meta.Artist?.value
+    ? new DOMParser().parseFromString(meta.Artist.value, 'text/html').body.textContent.trim().replace(/\s+/g, ' ')
+    : '';
+  return { artist: artist.slice(0, 120), license: meta.LicenseShortName?.value || '', page: ii.descriptionurl };
+}
+
+async function fetchAbout(lat, lon, geo) {
+  const pick = await chooseArticle(lat, lon, geo);
+  if (!pick) return null;
+
+  const j = await wikiApi(pick.lang, {
+    action: 'query', prop: 'extracts|pageimages|info|pageprops', exintro: '1', explaintext: '1',
+    piprop: 'thumbnail|name', pithumbsize: '1000', inprop: 'url', ppprop: 'wikibase_item',
+    titles: pick.title, redirects: '1',
+  });
+  const page = j.query?.pages?.[0];
+  if (!page || page.missing || !page.extract) return null;
+
+  // Facts (and a fallback photo) come from the article's Wikidata item.
+  // (Skipped for whole regions: their population isn't about the spot, and a
+  // country's full Wikidata entry is ~1 MB.)
+  const qid = page.pageprops?.wikibase_item;
+  const entity = pick.kind === 'region' ? null
+    : pick.entity && pick.entity.id === qid && pick.entity.claims ? pick.entity
+    : await wikidataEntity(qid).catch(() => null);
+  const facts = entityFacts(entity);
+
+  // Photo: the article's main image unless it is an SVG (maps, flags, coats of
+  // arms), then Wikidata's image, else none.
+  const isPhoto = (f) => f && !/\.svg$/i.test(f);
+  let file = null, src = null;
+  if (isPhoto(page.pageimage) && page.thumbnail) { file = page.pageimage; src = page.thumbnail.source; }
+  else if (isPhoto(facts.image)) {
+    file = facts.image;
+    src = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=1000`;
+  }
+  const credit = file ? await imageCredit(pick.lang, file) : null;
+
+  return {
+    title: page.title,
+    url: page.fullurl,
+    lang: pick.lang,
+    kind: pick.kind,
+    dist: pick.dist,
+    narrowName: pick.narrowName,
+    paragraphs: page.extract.split('\n').map((p) => p.trim()).filter(Boolean),
+    photo: src ? { src, credit } : null,
+    facts,
+  };
+}
+
+function openAbout() {
+  if (!state) return;
+  const key = `${state.lat.toFixed(4)},${state.lon.toFixed(4)},${state.geo?.zoom}`;
+  aboutKey = key;
+  aboutResult = null;
+  aboutModal.hidden = false;
+  document.body.classList.add('modal-open');
+  aboutDialog.innerHTML = `
+    ${closeButton()}
+    <div class="status"><div class="spinner"></div>Looking up ${escapeHtml(state.place || 'this spot')}…</div>`;
+  aboutDialog.querySelector('.modal-close').focus();
+
+  if (!aboutCache.has(key)) aboutCache.set(key, fetchAbout(state.lat, state.lon, state.geo));
+  aboutCache.get(key).then((result) => {
+    if (aboutKey !== key || aboutModal.hidden) return; // closed or moved on meanwhile
+    aboutResult = result;
+    renderAbout();
+  }).catch((err) => {
+    aboutCache.delete(key); // allow a retry
+    if (aboutKey !== key || aboutModal.hidden) return;
+    aboutDialog.innerHTML = `
+      ${closeButton()}
+      <div class="status error">Couldn't load information: ${escapeHtml(err.message)}<br><br>
+        <button type="button" class="about-btn" data-retry>Try again</button></div>`;
+  });
+}
+
+function closeAbout() {
+  if (aboutModal.hidden) return;
+  aboutModal.hidden = true;
+  aboutKey = null;
+  aboutResult = null;
+  aboutDialog.innerHTML = '';
+  document.body.classList.remove('modal-open');
+  document.getElementById('about-btn')?.focus({ preventScroll: true });
+}
+
+const closeButton = () => '<button type="button" class="icon-btn modal-close" data-close aria-label="Close">✕</button>';
+
+function renderAbout() {
+  const r = aboutResult;
+  const where = state.geo?.region || '';
+  if (!r) {
+    aboutDialog.innerHTML = `
+      ${closeButton()}
+      <div class="about-body about-empty">
+        <div class="empty-icon">🌊</div>
+        <h2 id="about-title">No information about this spot</h2>
+        <p class="muted">There's no Wikipedia article for this place or anywhere within 10 km${where ? ` (${escapeHtml(where)})` : ''}.
+        It may be open water or a very remote area.</p>
+      </div>`;
+    return;
+  }
+
+  const tags = [];
+  if (r.kind === 'nearby') tags.push(`📍 Nearby · ${r.dist < 1000 ? `${Math.round(r.dist)} m` : `${round1(r.dist / 1000)} km`} away`);
+  if (r.kind === 'wider') tags.push(`🔎 No article for ${escapeHtml(r.narrowName || 'this spot')} · showing the wider area`);
+  if (r.kind === 'region') tags.push('🗺️ Nothing more specific found · showing the region');
+  if (r.lang !== 'en') tags.push(`🌐 Only available in ${escapeHtml(languageName(r.lang))}`);
+
+  const f = r.facts;
+  const factTiles = [];
+  if (f.population) {
+    factTiles.push(`<div class="stat"><div class="label">Population</div><div class="value">${f.population.toLocaleString('en-US')}</div>${f.populationYear ? `<div class="sub">${f.populationYear}</div>` : ''}</div>`);
+  }
+  if (!missing(f.elevationM)) {
+    const elev = isMetric() ? `${Math.round(f.elevationM).toLocaleString('en-US')} m` : `${Math.round(f.elevationM / 0.3048).toLocaleString('en-US')} ft`;
+    factTiles.push(`<div class="stat"><div class="label">Elevation</div><div class="value">${elev}</div></div>`);
+  }
+
+  // Keep it postcard-sized: up to 3 paragraphs / ~1200 characters.
+  const paras = [];
+  let total = 0;
+  for (const p of r.paragraphs) {
+    if (paras.length && (paras.length >= 3 || total + p.length > 1200)) break;
+    paras.push(p);
+    total += p.length;
+  }
+
+  const c = r.photo?.credit;
+  const creditHtml = c
+    ? `Photo${c.artist ? `: ${escapeHtml(c.artist)}` : ''}${c.license ? ` · ${escapeHtml(c.license)}` : ''} ·
+       <a href="${escapeHtml(c.page)}" target="_blank" rel="noopener">source</a>`
+    : 'Photo: Wikimedia Commons';
+
+  aboutDialog.innerHTML = `
+    ${closeButton()}
+    ${r.photo ? `
+      <figure class="about-photo">
+        <img src="${escapeHtml(r.photo.src)}" alt="${escapeHtml(r.title)}">
+        <figcaption>${creditHtml}</figcaption>
+      </figure>` : ''}
+    <div class="about-body">
+      ${tags.length ? `<div class="about-tags">${tags.map((t) => `<span class="badge">${t}</span>`).join('')}</div>` : ''}
+      <h2 id="about-title" lang="${escapeHtml(r.lang)}">${escapeHtml(r.title)}</h2>
+      ${where ? `<div class="coords">${escapeHtml(where)}</div>` : ''}
+      <div class="about-text" lang="${escapeHtml(r.lang)}">${paras.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}</div>
+      ${factTiles.length ? `<div class="stats about-facts">${factTiles.join('')}</div>` : ''}
+      <div class="about-footer">
+        <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener">Read more on Wikipedia →</a>
+        <span class="muted">Text from Wikipedia, CC BY-SA</span>
+      </div>
+    </div>`;
+  // Hide the photo block if the image fails to load.
+  aboutDialog.querySelector('.about-photo img')?.addEventListener('error', (e) => e.target.closest('.about-photo').remove());
+}
+
+aboutModal.addEventListener('click', (e) => {
+  if (e.target.closest('[data-close]')) closeAbout();
+  else if (e.target.closest('[data-retry]')) openAbout();
+});
+
 // ---------- Unit toggle ----------
 const unitButtons = document.querySelectorAll('.unit-toggle button');
 function syncUnitButtons() {
@@ -920,5 +1489,9 @@ unitButtons.forEach((btn) => btn.addEventListener('click', () => {
   syncUnitButtons();
   render(); // values are converted client-side, no refetch needed
   if (selectedDay != null) renderDetail();
+  if (!aboutModal.hidden && aboutKey) {
+    // the "About" modal shows elevation in m / ft
+    aboutCache.get(aboutKey)?.then((r) => { if (aboutResult === r && !aboutModal.hidden) renderAbout(); });
+  }
 }));
 syncUnitButtons();
