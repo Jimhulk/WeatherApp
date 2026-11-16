@@ -1,0 +1,62 @@
+APPS AND SITES FOR EXPLORING THE WORLD FROM HOME
+(saved 2026-11-16 — links checked that day)
+
+
+WEATHER & LIVE EARTH (closest to this app)
+
+- Windy — https://www.windy.com
+  Animated wind, rain, waves and temperature maps, detailed forecasts and
+  live webcams worldwide.
+
+- earth.nullschool.net — https://earth.nullschool.net
+  Minimalist animated globe of global winds, ocean currents and temperatures.
+
+- Zoom Earth — https://zoom.earth
+  Near-live satellite imagery: storms, hurricanes and wildfire smoke.
+
+- Blitzortung / LightningMaps — https://www.lightningmaps.org
+  Lightning strikes around the world in real time.
+
+
+"FEEL LIKE YOU'RE THERE"
+
+- Radio Garden — https://radio.garden
+  Spin a globe, click a dot, listen to live local radio from anywhere.
+
+- WindowSwap — https://www.window-swap.com
+  Short videos of the view out of strangers' windows around the world.
+
+- Drive & Listen — https://driveandlisten.app
+  Drive through cities on video while their local radio plays.
+  (Its old address no longer works; this looks like its current home,
+  but if it doesn't, search "Drive & Listen".)
+
+- City walk videos on YouTube
+  Search e.g. "4K city walk Tokyo night" or "walking tour Lisbon rain".
+
+
+GAME-LIKE EXPLORING
+
+- GeoGuessr — https://www.geoguessr.com
+  Dropped somewhere random in Street View, guess where you are (paid).
+  Free alternatives: WorldGuessr (https://www.worldguessr.com)
+  and OpenGuessr (https://openguessr.com).
+
+- Atlas Obscura — https://www.atlasobscura.com
+  Map of strange and wonderful places: odd monuments, abandoned towns,
+  natural oddities.
+
+
+LIVE MOVEMENT
+
+- Flightradar24 — https://www.flightradar24.com
+  Every plane in the sky right now.
+
+- MarineTraffic — https://www.marinetraffic.com
+  Every ship at sea right now.
+
+
+IDEAS FOR THIS APP LATER (inspired by the above)
+
+- Live webcams near the clicked spot
+- A "surprise me" button that drops you somewhere random
