@@ -98,6 +98,68 @@ html, body {
 #map { grid-column: 1; grid-row: 1; height: 100%; min-height: 300px; }
 .panel { grid-column: 2; grid-row: 1; }
 
+/* Map layer toggles (top right) and radar bar (bottom left) */
+.map-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.map-toggles button {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 5px 10px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+.map-toggles button:hover { border-color: var(--accent); }
+.map-toggles button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.radar-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px 8px 8px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  font-size: 0.8rem;
+  max-width: 300px;
+}
+.radar-bar[hidden] { display: none; }
+.radar-play {
+  width: 34px; height: 34px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--text);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.radar-play:hover { border-color: var(--accent); color: var(--accent); }
+.radar-time { font-weight: 600; font-variant-numeric: tabular-nums; }
+.radar-legend { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--muted); }
+.radar-scale {
+  flex: 1;
+  min-width: 80px;
+  height: 8px;
+  border-radius: 4px;
+  /* RainViewer colour scheme 2 ("Universal Blue"), light to heavy */
+  background: linear-gradient(90deg, #a9d7f5, #4fa3e0, #1a5aa8, #f2d32b, #f08a24, #d6332a);
+}
+.radar-note { color: var(--muted); margin-top: 3px; font-size: 0.72rem; }
+
 .file-warning {
   position: absolute;
   top: 12px;

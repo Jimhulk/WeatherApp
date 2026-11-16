@@ -4,6 +4,8 @@ A simple static web app: click anywhere on the world map to see the current weat
 
 Press **About this place** to open a postcard-style card for the spot you picked: a photo, a short introduction from Wikipedia, population and elevation. It uses the English article when there is one, otherwise the local-language article (clearly labelled), otherwise the nearest article within 10 km. Clicking inside a city (a district or neighbourhood) shows the city itself, with a link to the part you clicked.
 
+Two map layers can be switched on in the top-right corner: **Day / night** shades the half of the Earth where it is currently night (calculated from the sun's position, on by default), and **Rain radar** shows the last two hours of radar in 10-minute steps, with a play button. Radar only exists where countries operate weather radars, and its detail stops at regional zoom (closer in, it is enlarged).
+
 How precise a click is depends on the map zoom: zoomed out, a click resolves to the city or area; zoomed in (where village names appear), it resolves to the village or neighbourhood, and "About this place" falls back to the wider area when the exact spot has no article.
 
 Shows temperature, feels-like, chance of rain, rain/snow amounts, wind speed, gusts and direction, humidity, cloud cover, pressure, UV index, sunrise and sunset, ice/frost risk, and air quality (European AQI, PM2.5, PM10, ozone, NO₂, plus pollen in Europe). The air-quality forecast covers about the next 4–5 days. You can switch between metric (°C, km/h, mm) and imperial (°F, mph, in).
@@ -20,6 +22,7 @@ The app must be served over http. OpenStreetMap blocks map tiles for pages opene
 
 - [Leaflet](https://leafletjs.com/) + OpenStreetMap tiles for the map
 - [Open-Meteo](https://open-meteo.com/) for weather and air-quality data
+- [RainViewer](https://www.rainviewer.com/) for the rain radar layer
 - [Chart.js](https://www.chartjs.org/) for the hourly charts
 - [Nominatim](https://nominatim.openstreetmap.org/) for place names (reverse geocoding)
 - [Wikipedia](https://www.wikipedia.org/) and [Wikidata](https://www.wikidata.org/) for the "About this place" card (text CC BY-SA; photos from Wikimedia Commons with their own credits)
