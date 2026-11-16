@@ -1,0 +1,100 @@
+# 0 (-33.283,-38.094) z14 | (unnamed) | about: No information about this spot | radio: none
+# 1 (-30.515,124.128) z10 | Western Australia, Australia | about: Western Australia [🗺️ Nothing more specific found · showing the region] | radio: country
+# 2 (6.553,31.991) z14 | Bor South, Jonglei, South Sudan | about: Bor County | radio: country
+# 3 (-12.152,127.148) z14 | (unnamed) | about: No information about this spot | radio: none
+# 4 (19.612,51.055) z10 | Al Ahsa Governorate, Eastern Province, Saudi Arabia | about: Al-Ahsa Governorate | radio: country
+# 5 (20.056,69.871) z10 | (unnamed) | about: No information about this spot | radio: none
+# 6 (18.864,96.2) z10 | Taungoo Township, Bago Region, Myanmar | about: Taungoo Township | radio: country
+# 7 (7.566,-2.913) z14 | Batea, Bono Region, Ghana | about: Jaman South Municipal District [🔎 No article for Batea · showing the wider area] | radio: nearby
+# 8 (-16.122,-135.066) z14 | (unnamed) | about: No information about this spot | radio: none
+# 9 (-57.115,57.612) z14 | (unnamed) | about: No information about this spot | radio: none
+#10 (24.608,-15.414) z14 | (unnamed) | about: No information about this spot | radio: none
+#11 (31.988,108.057) z14 | Qinghua, Sichuan, China | about: 青花镇 [🌐 Only available in Chinese] | radio: country
+#12 (53.633,-88.259) z14 | Unorganized Kenora District, Ontario, Canada | about: Unorganized Kenora District | radio: country
+#13 (70.724,169.254) z10 | (unnamed) | about: No information about this spot | radio: none
+#14 (18.942,-4.453) z14 | Taoudénit Region, Mali | about: Taoudénit Region [🗺️ Nothing more specific found · showing the region] | radio: country
+#15 (-21.403,121.89) z14 | Telfer, Western Australia, Australia | about: Telfer, Western Australia | radio: country
+#16 (32.338,52.715) z10 | دهستان گاوخونی جنوبی, Isfahan Province, Iran | about: Varzaneh County [📍 Nearby · 5.4 km away] | radio: country
+#17 (33.456,122.965) z10 | (unnamed) | about: No information about this spot | radio: none
+#18 (46.346,174.749) z10 | (unnamed) | about: No information about this spot | radio: none
+#19 (35.248,160.17) z14 | (unnamed) | about: No information about this spot | radio: none
+#20 (2.003,117.828) z14 | Berau, East Kalimantan, Indonesia | about: Berau Regency | radio: country
+#21 (47.367,23.922) z14 | Boiereni, Târgu Lăpuș, Romania | about: Boiereni, Maramureș [🌐 Only available in Romanian] | radio: nearby
+#22 (28.972,112.825) z10 | Yuanjiang, Hunan, China | about: Yuanjiang | radio: country
+#23 (41.347,105.578) z10 | Hogq Sum, Inner Mongolia, China | about: 获各琦苏木 [🌐 Only available in Chinese] | radio: country
+#24 (-12.038,124.67) z14 | (unnamed) | about: No information about this spot | radio: none
+#25 (29.658,35.324) z14 | Aqaba Sub-District, Aqaba, Jordan | about: Khirbet el-Khalde [📍 Nearby · 9 km away] | radio: region
+#26 (17.686,-16.392) z14 | (unnamed) | about: No information about this spot | radio: none
+#27 (43.56,130.459) z14 | Wangqing County, Jilin, China | about: Wangqing County | radio: country
+#28 (3.394,-165.695) z14 | (unnamed) | about: No information about this spot | radio: none
+#29 (-7.624,94.338) z14 | (unnamed) | about: No information about this spot | radio: none
+#30 (37.027,40.904) z10 | Amouda Subdistrict, Al-Hasaka Governorate, Syria | about: Amuda Subdistrict | radio: nearby
+#31 (44.116,-72.683) z14 | Northfield, Vermont, United States | about: Northfield, Vermont | radio: nearby
+#32 (38.681,-114.598) z14 | White Pine County, Nevada, United States | about: White Pine County, Nevada | radio: region
+#33 (9.621,-94.173) z14 | (unnamed) | about: No information about this spot | radio: none
+#34 (-11.078,-75.081) z10 | Perené, Junín, Peru | about: Perené District | radio: region
+#35 (49.804,69.908) z10 | Nura District, Karaganda Region, Kazakhstan | about: Nura District | radio: region
+#36 (54.105,-7.051) z10 | Ballybay-Clones Municipal District, Ireland | about: Cohaw [📍 Nearby · 560 m away] | radio: nearby
+#37 (32.03,-163.082) z14 | (unnamed) | about: No information about this spot | radio: none
+#38 (-15.755,-127.711) z10 | (unnamed) | about: No information about this spot | radio: none
+#39 (-30.748,-89.134) z10 | (unnamed) | about: No information about this spot | radio: none
+#40 (49.439,-112.238) z10 | County of Warner, Alberta, Canada | about: County of Warner No. 5 | radio: nearby
+#41 (63.446,14.015) z10 | Krokoms kommun, Sweden | about: Krokom Municipality | radio: region
+#42 (-9.18,-63.6) z10 | Candeias do Jamari, Rondônia, Brazil | about: Candeias do Jamari | radio: country
+#43 (35.825,-92.395) z10 | Stone County, Arkansas, United States | about: Stone County, Arkansas | radio: region
+#44 (20.219,-101.669) z14 | Angamacutiro, Michoacán, Mexico | about: Angamacutiro | radio: nearby
+#45 (-5.624,132.238) z10 | Maluku, Indonesia | about: Tayandu Islands [📍 Nearby · 6.5 km away] | radio: country
+#46 (34.361,73.371) z14 | Abbottabad Tehsil, Khyber Pakhtunkhwa, Pakistan | about: Abbottabad Tehsil | radio: region
+#47 (74.698,-175.898) z14 | (unnamed) | about: No information about this spot | radio: none
+#48 (-38.504,-164.993) z10 | (unnamed) | about: No information about this spot | radio: none
+#49 (-16.482,107.695) z10 | (unnamed) | about: No information about this spot | radio: none
+#50 (9.601,-100.703) z10 | (unnamed) | about: No information about this spot | radio: none
+#51 (36.86,44.415) z10 | Piran Subdistrict, Mergasur District, Erbil Governorate, Iraq | about: ناحية بيران [🌐 Only available in Arabic] | radio: region
+#52 (70.971,94.094) z14 | Taymyrsky Dolgano-Nenetsky District, Krasnoyarsk Krai, Russia | about: Taymyrsky Dolgano-Nenetsky District | radio: region
+#53 (-12.966,136.13) z14 | East Arnhem, Northern Territory, Australia | about: Northern Territory [🗺️ Nothing more specific found · showing the region] | radio: country
+#54 (5.89,26.215) z14 | Haut-Mbomou, Central African Republic | about: Haut-Mbomou [🗺️ Nothing more specific found · showing the region] | radio: country
+#55 (61.876,20.931) z14 | Merikarvia, Satakunta, Finland | about: Merikarvia | radio: region
+#56 (58.691,120.433) z14 | Тянский национальный наслег, Sakha Republic, Russia | about: Тянский национальный наслег [🌐 Only available in Russian] | radio: country
+#57 (31.497,46.979) z14 | Al Salam, Maysan Governorate, Iraq | about: Maysan Governorate [🗺️ Nothing more specific found · showing the region] | radio: country
+#58 (0.348,-98.145) z14 | (unnamed) | about: No information about this spot | radio: none
+#59 (21.617,-65.283) z10 | (unnamed) | about: No information about this spot | radio: none
+#60 (-42.887,-77.067) z10 | (unnamed) | about: No information about this spot | radio: none
+#61 (20.076,11.003) z10 | Bilma, Agadez Region, Niger | about: Bilma Department | radio: country
+#62 (62.604,124.737) z14 | Маганинский наслег, Sakha Republic, Russia | about: Маганинский наслег [🌐 Only available in Russian] | radio: country
+#63 (-25.728,115.016) z14 | Gascoyne River, Western Australia, Australia | about: Western Australia [🗺️ Nothing more specific found · showing the region] | radio: region
+#64 (38.473,-113.064) z14 | Beaver County, Utah, United States | about: Beaver County, Utah | radio: region
+#65 (23.036,-95.603) z10 | (unnamed) | about: No information about this spot | radio: region
+#66 (-31.897,-52.818) z14 | Matarazzo, Rio Grande do Sul, Brazil | about: Pedro Osório [🔎 No article for Matarazzo · showing the wider area] | radio: nearby
+#67 (0.551,-100.939) z10 | (unnamed) | about: No information about this spot | radio: none
+#68 (1.708,119.062) z10 | East Kalimantan, Indonesia | about: East Kalimantan [🗺️ Nothing more specific found · showing the region] | radio: country
+#69 (32.771,131.396) z10 | Takachiho, Miyazaki Prefecture, Japan | about: Takachiho, Miyazaki | radio: country
+#70 (23.317,-98.642) z10 | Casas, Tamaulipas, Mexico | about: Casas Municipality | radio: region
+#71 (-33.613,131.079) z10 | (unnamed) | about: No information about this spot | radio: none
+#72 (-32.494,-42.297) z14 | (unnamed) | about: No information about this spot | radio: none
+#73 (57.663,116.531) z14 | Бодайбинское городское поселение, Irkutsk Oblast, Russia | about: Бодайбинское городское поселение [🌐 Only available in Russian] | radio: country
+#74 (-9.25,124.433) z10 | Pante-Macassar, Oecussi-Ambeno, East Timor | about: Pante Macassar | radio: none
+#75 (17.419,-94.268) z10 | Minatitlán, Veracruz, Mexico | about: Municipio de Minatitlán (Veracruz) [🌐 Only available in Spanish] | radio: region
+#76 (9.9,20.136) z10 | Salamat, Chad | about: Aouk National Park [📍 Nearby · 8.2 km away] | radio: country
+#77 (15.908,-81.809) z14 | (unnamed) | about: No information about this spot | radio: none
+#78 (-31.394,-19.528) z14 | (unnamed) | about: No information about this spot | radio: none
+#79 (-41.197,121.057) z14 | (unnamed) | about: No information about this spot | radio: none
+#80 (1.66,-7.166) z14 | (unnamed) | about: No information about this spot | radio: none
+#81 (63.976,113.482) z10 | Садынский национальный эвенкийский наслег, Sakha Republic, Russia | about: Садынский национальный наслег [🌐 Only available in Russian] | radio: country
+#82 (33.944,-106.881) z14 | Laborcita, New Mexico, United States | about: Socorro County, New Mexico [🔎 No article for Laborcita · showing the wider area] | radio: region
+#83 (40.821,-115.221) z10 | Elko County, Nevada, United States | about: Elko County, Nevada | radio: region
+#84 (12.816,8.335) z10 | Shafe, Jigawa State, Nigeria | about: Jigawa State [🗺️ Nothing more specific found · showing the region] | radio: country
+#85 (2.235,-70.86) z10 | San José del Guaviare, Guaviare, Colombia | about: San José del Guaviare | radio: region
+#86 (-31.142,22.825) z10 | Ubuntu Local Municipality, Northern Cape, South Africa | about: Ubuntu Local Municipality | radio: region
+#87 (-65.396,-77.935) z10 | (unnamed) | about: No information about this spot | radio: none
+#88 (20.074,162.618) z14 | (unnamed) | about: No information about this spot | radio: none
+#89 (12.952,-147.642) z10 | (unnamed) | about: No information about this spot | radio: none
+#90 (68.02,24.81) z10 | Kittilä, Lapland, Finland | about: Kittilä | radio: region
+#91 (20.748,41.58) z14 | البعيثة, Al-Bahah Province, Saudi Arabia | about: Al-Aqiq [🔎 No article for البعيثة · showing the wider area] | radio: country
+#92 (46.953,32.42) z14 | Первомайська селищна громада, Mykolaiv Oblast, Ukraine | about: Заводська селищна громада (Миколаївська область) [🌐 Only available in Ukrainian] | radio: nearby
+#93 (1.291,125.741) z10 | North Maluku, Indonesia | about: North Maluku [🗺️ Nothing more specific found · showing the region] | radio: region
+#94 (65.193,71.194) z14 | Nadymsky Rayon, Yamalo-Nenets Autonomous Okrug, Russia | about: Nadymsky District | radio: country
+#95 (11.016,133.938) z10 | (unnamed) | about: No information about this spot | radio: none
+#96 (7.877,97.433) z10 | (unnamed) | about: No information about this spot | radio: region
+#97 (65.541,-42.37) z10 | Sermersooq, Greenland | about: Sermersooq | radio: country
+#98 (-24.475,-149.557) z14 | (unnamed) | about: No information about this spot | radio: none
+#99 (60.308,-33.869) z14 | (unnamed) | about: No information about this spot | radio: none

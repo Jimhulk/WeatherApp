@@ -33,15 +33,19 @@ class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
 
-def main():
+def create_server(ports=PORTS, host=HOST):
+    """Bind to the first free port in `ports` (0 = any free port); None if all are busy."""
     handler = functools.partial(Handler, directory=ROOT)
-    server = None
-    for port in PORTS:
+    for port in ports:
         try:
-            server = Server((HOST, port), handler)
-            break
+            return Server((host, port), handler)
         except OSError:
             continue
+    return None
+
+
+def main():
+    server = create_server()
     if server is None:
         print(f"No free port between {PORTS.start} and {PORTS.stop - 1}.")
         return 1

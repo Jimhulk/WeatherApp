@@ -1,0 +1,169 @@
+// Unit tests: pure functions with fixed inputs (no weather, place or radio services needed).
+T.suite(async (T) => {
+  const P = T.app.pure;
+  const setUnits = (u) => T.click(`.unit-toggle [data-units="${u}"]`);
+
+  await T.test('weather codes: description and day/night icon', () => {
+    T.eq(P.weatherInfo(0, true).desc, 'Clear sky');
+    T.eq(P.weatherInfo(0, true).icon, '☀️');
+    T.eq(P.weatherInfo(0, false).icon, '🌙', 'clear night shows a moon');
+    T.eq(P.weatherInfo(3, false).icon, '☁️', 'overcast has no night variant');
+    T.eq(P.weatherInfo(12345).desc, 'Unknown', 'unknown code');
+  });
+
+  await T.test('metric formatting', () => {
+    setUnits('metric');
+    T.eq(P.fmt.temp(21.4), '21°C');
+    T.eq(P.fmt.tempShort(-3.6), '-4°');
+    T.eq(P.fmt.speed(14.6), '15 km/h');
+    T.eq(P.fmt.precip(1.24), '1.2 mm');
+    T.eq(P.fmt.snow(2.25), '2.3 cm');
+    T.eq(P.fmt.dist(24140), '24 km');
+    T.eq(P.fmt.dist(600), '0.6 km');
+    T.eq(P.fmt.pct(66.6), '67%');
+  });
+
+  await T.test('imperial formatting (°F, mph, in, mi)', () => {
+    setUnits('imperial');
+    try {
+      T.eq(P.fmt.temp(0), '32°F');
+      T.eq(P.fmt.temp(100), '212°F');
+      T.eq(P.fmt.speed(100), '62 mph');
+      T.eq(P.fmt.precip(25.4), '1 in');
+      T.eq(P.fmt.snow(2.54), '1 in');
+      T.eq(P.fmt.dist(1609.344), '1 mi');
+    } finally { setUnits('metric'); }
+  });
+
+  await T.test('missing values show a dash', () => {
+    for (const f of ['temp', 'tempShort', 'speed', 'precip', 'snow', 'dist', 'pct']) {
+      T.eq(P.fmt[f](null), '–', `fmt.${f}(null)`);
+      T.eq(P.fmt[f](NaN), '–', `fmt.${f}(NaN)`);
+    }
+  });
+
+  await T.test('compass directions', () => {
+    T.eq(P.compass(0), 'N'); T.eq(P.compass(350), 'N'); T.eq(P.compass(90), 'E');
+    T.eq(P.compass(225), 'SW'); T.eq(P.compass(null), '');
+  });
+
+  await T.test('HTML escaping', () => {
+    T.eq(P.escapeHtml(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
+  });
+
+  await T.test('time helpers', () => {
+    T.eq(P.hourOf('2026-11-16T07:30'), 7.5);
+    T.eq(P.timeOf('2026-11-16T07:30'), '07:30');
+    const d = P.parseDate('2026-11-16');
+    T.eq(d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), 20261116);
+  });
+
+  await T.test('sunrise/sunset incl. polar night and midnight sun', () => {
+    const daily = {
+      sunrise: ['2026-11-16T07:10', '2026-11-16T00:00', '2026-11-17T00:00'],
+      sunset: ['2026-11-16T17:18', '2026-11-16T00:00', '2026-11-18T00:00'],
+      daylight_duration: [36480, 0, 86400],
+    };
+    const normal = P.sunInfo(daily, 0);
+    T.eq(normal.polar, null); T.eq(normal.rise, '07:10'); T.eq(normal.set, '17:18');
+    T.eq(P.sunInfo(daily, 1).polar, 'night');
+    T.eq(P.sunInfo(daily, 1).rise, 'None', 'polar night must not show 00:00');
+    T.eq(P.sunInfo(daily, 2).polar, 'day');
+    T.eq(P.sunInfo(daily, 2).note, 'Midnight sun');
+  });
+
+  await T.test('air-quality bands (European AQI)', () => {
+    T.eq(P.aqiBand(0).label, 'Good'); T.eq(P.aqiBand(20).label, 'Good'); T.eq(P.aqiBand(20.1).label, 'Fair');
+    T.eq(P.aqiBand(60).label, 'Moderate'); T.eq(P.aqiBand(100).label, 'Very poor'); T.eq(P.aqiBand(140).label, 'Extremely poor');
+    T.eq(P.aqiBand(null), null);
+  });
+
+  await T.test('pollen levels', () => {
+    T.eq(P.pollenLevel(5), 'low'); T.eq(P.pollenLevel(10), 'moderate'); T.eq(P.pollenLevel(60), 'high'); T.eq(P.pollenLevel(250), 'very high');
+  });
+
+  await T.test('hour ranges, argmax/argmin, sum/avg with gaps', () => {
+    const hours = ['00:00', '01:00', '02:00', '03:00', '04:00'];
+    T.eq(JSON.stringify(P.rangeText(hours, [0, 60, 70, 0, 55], (v) => v >= 50)), JSON.stringify(['01:00–02:59', '04:00–04:59']));
+    T.eq(P.argMax([null, 3, 9, NaN, 2]), 2); T.eq(P.argMin([null, 3, 9, NaN, 2]), 4); T.eq(P.argMax([null, null]), -1);
+    T.eq(P.sum([1, null, 2]), 3); T.eq(P.avg([2, null, 4]), 3); T.eq(P.avg([null]), null);
+  });
+
+  await T.test('daily means from hourly values', () => {
+    const hourly = { time: ['2026-11-16T00:00', '2026-11-16T01:00', '2026-11-17T00:00'], relative_humidity_2m: [60, 80, 50], cloud_cover: [10, 30, 100] };
+    const m = P.dailyMeans(hourly, ['2026-11-16', '2026-11-17', '2026-11-18']);
+    T.eq(m[0].hum, 70); T.eq(m[0].cloud, 20); T.eq(m[1].cloud, 100); T.eq(m[2].hum, null);
+  });
+
+  await T.test('air series aligned to weather hours; worst daily AQI', () => {
+    const air = { hourly: { time: ['2026-11-16T00:00', '2026-11-16T01:00'], european_aqi: [30, 55] } };
+    air.index = new Map(air.hourly.time.map((t, k) => [t, k]));
+    T.eq(JSON.stringify(P.airSeries(air, ['2026-11-16T01:00', '2026-11-16T05:00'], 'european_aqi')), JSON.stringify([55, null]));
+    T.eq(P.dailyWorstAqi(air, '2026-11-16'), 55); T.eq(P.dailyWorstAqi(air, '2026-11-17'), null); T.eq(P.dailyWorstAqi(null, '2026-11-16'), null);
+  });
+
+  await T.test('name normalisation (accents, punctuation, admin words)', () => {
+    T.eq(P.normName('São Paulo'), ' sao paulo ');
+    T.eq(P.normName('Pante-Macassar'), ' pante macassar ');
+    T.eq(P.coreName('Municipal Unit of Lerna'), 'lerna');
+    T.eq(P.coreName('Tazhong Town'), 'tazhong');
+    T.eq(P.coreName('New York City'), 'new york');
+    T.eq(P.coreName('Мамско-Чуйский район'), P.coreName('Мамско Чуйский район'));
+  });
+
+  await T.test('great-circle distance', () => {
+    T.near(P.distanceM(0, 0, 0, 1), 111195, 50, '1° of longitude at the equator');
+    T.near(P.distanceM(51.5074, -0.1278, 48.8566, 2.3522), 343500, 1500, 'London–Paris');
+  });
+
+  await T.test('Wikidata: newest statement wins, preferred breaks ties', () => {
+    const claim = (amount, time, rank = 'normal') => ({ rank, mainsnak: { datavalue: { value: { amount } } }, qualifiers: time ? { P585: [{ datavalue: { value: { time } } }] } : undefined });
+    const e = { claims: { P1082: [claim('+311760', '+2018-01-01T00:00:00Z', 'preferred'), claim('+355443', '+2021-00-00T00:00:00Z'), claim('+1', null, 'deprecated')] } };
+    T.eq(P.bestClaim(e, 'P1082').mainsnak.datavalue.value.amount, '+355443');
+    T.eq(P.bestClaim(e, 'P9999'), null);
+  });
+
+  await T.test('Wikidata facts: population year, elevation in metres or feet, photo', () => {
+    const snak = (value, extra = {}) => ({ rank: 'normal', mainsnak: { datavalue: { value } }, ...extra });
+    const facts = P.entityFacts({ claims: {
+      P1082: [snak({ amount: '+1000' }, { qualifiers: { P585: [{ datavalue: { value: { time: '+2020-01-01T00:00:00Z' } } }] } })],
+      P2044: [snak({ amount: '+1000', unit: 'http://www.wikidata.org/entity/Q3710' })],
+      P18: [snak('Example.jpg')],
+    } });
+    T.eq(facts.population, 1000); T.eq(facts.populationYear, '2020'); T.near(facts.elevationM, 304.8, 0.01); T.eq(facts.image, 'Example.jpg');
+    T.eq(JSON.stringify(P.entityFacts(null)), '{}');
+  });
+
+  await T.test('map lookups: place types, coarse regions, Wikipedia tags', () => {
+    const village = P.placeTags({ addresstype: 'village', name: 'Andritsa', extratags: { wikidata: 'Q21590091', wikipedia: 'el:Ανδρίτσα' }, namedetails: { 'name:en': 'Andritsa' } });
+    T.eq(village.coarse, false); T.eq(village.qid, 'Q21590091'); T.eq(village.wikiLang, 'el');
+    T.eq(P.placeTags({ addresstype: 'road', name: 'Main St' }), null, 'a road is not a place');
+    T.eq(P.placeTags({ addresstype: 'territory', name: 'Northern Territory' }).coarse, true);
+    T.eq(P.placeTags({ addresstype: 'city', name: 'X', extratags: { wikidata: 'not-a-qid' } }).qid, null);
+    T.eq(P.lookupZoomFor(10), 10); T.eq(P.lookupZoomFor(11), 14);
+  });
+
+  await T.test('radio: only https, non-HLS, natively playable stations', () => {
+    const ok = { lastcheckok: 1, hls: 0, codec: 'MP3', url_resolved: 'https://example.org/stream' };
+    T.assert(P.playableStation(ok), 'a normal https MP3 station is playable');
+    T.assert(!P.playableStation({ ...ok, url_resolved: 'http://example.org/stream' }), 'plain http is rejected');
+    T.assert(!P.playableStation({ ...ok, hls: 1 }), 'HLS is rejected');
+    T.assert(!P.playableStation({ ...ok, codec: 'AAC,H.264' }), 'video codecs are rejected');
+    T.assert(!P.playableStation({ ...ok, lastcheckok: 0 }), 'stations failing their last check are rejected');
+    T.eq(P.stationWhere({ state: ' London ', country: 'UK' }), 'London, UK');
+    T.eq(P.stationTags({ tags: 'pop, rock,, jazz' }), 'pop · rock');
+    T.eq(P.languageName('ru'), 'Russian');
+  });
+
+  await T.test('day/night line at fixed dates', () => {
+    const at = (iso) => T.app.nightPolygon(new Date(iso));
+    const eq = at('2026-03-20T12:00:00Z');
+    T.assert(!T.inPolygon(0, 0, eq), 'equinox noon UTC: 0°E is in daylight');
+    T.assert(T.inPolygon(0, 180, eq), 'equinox noon UTC: 180° is in night');
+    const june = at('2026-06-21T12:00:00Z');
+    T.assert(!T.inPolygon(80, 0, june) && !T.inPolygon(80, 180, june), 'June solstice: the Arctic has midnight sun');
+    T.assert(T.inPolygon(-80, 0, june), 'June solstice: Antarctica is dark');
+    const dec = at('2026-12-21T00:00:00Z');
+    T.assert(T.inPolygon(80, 0, dec) && !T.inPolygon(-80, 0, dec), 'December solstice: reversed');
+  });
+});

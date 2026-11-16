@@ -50,6 +50,18 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-  <script src="app.js"></script>
+  <script>
+    // Opened straight from disk (file://), browsers block both the map tiles
+    // and the app's modules — explain how to start it properly.
+    if (location.protocol === 'file:') {
+      const note = document.createElement('div');
+      note.className = 'file-warning';
+      note.innerHTML = 'This page can\'t run when opened as a file.<br>' +
+        'Double-click <code>start-weather.bat</code> in the project folder instead.';
+      document.getElementById('map').appendChild(note);
+    }
+  </script>
+  <!-- The app itself: js/main.js and the modules it imports -->
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>

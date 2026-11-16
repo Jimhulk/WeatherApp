@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>World Weather tests</title>
+  <script src="lib/harness.js"></script>
+  <script>
+    // Load the suite named in ?suite=... (only simple names are allowed).
+    const name = new URLSearchParams(location.search).get('suite') || '';
+    if (/^[a-z-]+$/.test(name)) document.write(`<script src="suites/${name}.js"><\/script>`);
+  </script>
+</head>
+<body></body>
+</html>

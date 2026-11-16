@@ -18,7 +18,47 @@ Shows temperature, feels-like, chance of rain, rain/snow amounts, wind speed, gu
 
 **Any OS:** `python serve.py` (Python 3), then stop it with Ctrl+C.
 
-The app must be served over http. OpenStreetMap blocks map tiles for pages opened directly from disk (`file://`), so double-clicking `index.html` shows the weather but not the map.
+The app must be served over http: browsers won't load the app's modules, and OpenStreetMap blocks map tiles, for pages opened directly from disk (`file://`). Opening `index.html` that way just shows a note explaining this.
+
+## Project structure
+
+```
+index.html          page layout; loads Leaflet, Chart.js and js/main.js
+style.css           all styling (light and dark themes)
+serve.py            local server (start-weather.bat runs it)
+js/
+  main.js           entry point: loads a clicked place, wires everything together
+  state.js          shared state: the loaded place and the open day
+  map.js            the map and the clicked-spot marker
+  layers.js         day/night shading and rain radar, with their controls
+  panel.js          side panel: current weather, air quality, 7-day forecast
+  detail.js         hourly view of one day: highlights, charts, table
+  about.js          "About this place" pop-up
+  wiki.js           picks the Wikipedia article for a spot (+ Wikidata facts)
+  radio.js          local radio search and the docked player
+  theme.js          light/dark toggle
+  weather-api.js    forecast data (Open-Meteo)
+  air.js            air quality and pollen (Open-Meteo)
+  geocode.js        place names for a clicked point (Nominatim)
+  format.js         units (°C/°F …) and value formatting
+  weather-codes.js  weather descriptions and icons
+  util.js, net.js   small shared helpers; fetch with retry
+tests/              automated tests (see below)
+```
+
+## Tests
+
+**Windows:** double-click `run-tests.bat` for the quick checks. **Any OS:** `python tests/run_tests.py`.
+
+| Command | What it runs | Time |
+|---|---|---|
+| `python tests/run_tests.py` | static code checks, server, unit tests, UI tests | ~30 s |
+| `… --live` | + map layers, radio, known places, radio streams (live services) | ~3 min |
+| `… --sweep` | + 100 seeded random places through the whole app | ~8 min |
+| `… --all` | everything | ~10 min |
+| `… unit places` | only the named groups | |
+
+The browser tests drive the real app in a headless Edge or Chrome (auto-detected; set `WW_BROWSER` or `--browser` otherwise), with a temporary server and a throwaway browser profile that are removed afterwards. The sweep compares its results with `tests/baselines/sweep-4242.txt` and lists any differences. Live data (Wikipedia, OpenStreetMap, radio stations) changes over time, so review differences and save a new baseline with `--update-baseline` when they're expected.
 
 ## Stack
 

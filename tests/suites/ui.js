@@ -1,0 +1,124 @@
+// UI tests: drive the real interface (panel, hourly view, units, theme, About
+// pop-up, map clicks, outage recovery). Needs the weather and place services.
+T.suite(async (T) => {
+  const A = T.app;
+  const D = () => T.doc;
+  const panelText = () => T.text('#content');
+  const loaded = () => T.waitFor(() => A.state && D().querySelectorAll('#content .day').length === 7, 30000);
+
+  await T.test('starts empty: hint shown, radio hidden, night layer on, radar off', () => {
+    T.assert(/Click anywhere on the map/.test(panelText()), 'empty-state hint');
+    T.assert(D().getElementById('radio').hidden, 'radio player hidden');
+    T.eq(D().querySelector('[data-layer=night]').getAttribute('aria-pressed'), 'true');
+    T.eq(D().querySelector('[data-layer=radar]').getAttribute('aria-pressed'), 'false');
+  });
+
+  await T.test('loading a place fills the panel (Athens)', async () => {
+    A.loadLocation(37.98, 23.73, 10);
+    T.assert(await loaded(), 'panel did not load');
+    T.assert(/Athens/.test(T.text('#content h2')), `place name: ${T.text('#content h2')}`);
+    T.assert(D().getElementById('about-btn') && D().getElementById('listen-btn'), 'About and Listen buttons');
+    T.assert(/Humidity/.test(panelText()) && /7-day forecast/.test(panelText()), 'stats and forecast');
+    T.assert(!T.BAD_TEXT.test(panelText()), 'bad text: ' + T.badSnippet(panelText()));
+    return T.text('#content h2');
+  });
+
+  await T.test('every day opens an hourly view with 24 rows and charts', async () => {
+    const counts = [];
+    for (let d = 0; d < 7; d++) {
+      D().querySelector(`#content .day[data-day="${d}"]`).click();
+      const det = D().getElementById('detail');
+      T.assert(!det.hidden, `day ${d}: hourly view did not open`);
+      const rows = det.querySelectorAll('.hourly-table tbody tr').length;
+      counts.push(rows);
+      T.assert(det.querySelectorAll('canvas').length >= 5, `day ${d}: too few charts`);
+      T.assert(!T.BAD_TEXT.test(det.textContent), `day ${d}: ` + T.badSnippet(det.textContent));
+      T.assert(D().querySelector(`#content .day[data-day="${d}"]`).classList.contains('selected'), `day ${d}: card not highlighted`);
+    }
+    T.assert(counts.every((n) => n === 24), 'rows per day: ' + counts.join(','));
+  });
+
+  await T.test('hourly view: previous/next buttons and Esc', () => {
+    D().querySelector('#content .day[data-day="0"]').click();
+    T.assert(D().querySelector('[data-nav="-1"]').disabled, 'previous is disabled on the first day');
+    T.click('[data-nav="1"]');
+    T.eq(A.selectedDay, 1, 'next moves to day 2');
+    T.key('Escape');
+    T.assert(D().getElementById('detail').hidden && A.selectedDay == null, 'Esc closes the hourly view');
+  });
+
+  await T.test('°F / °C toggle converts the panel and the hourly view', () => {
+    D().querySelector('#content .day[data-day="0"]').click();
+    T.click('.unit-toggle [data-units="imperial"]');
+    T.assert(/°F/.test(panelText()) && /mph/.test(panelText()), 'panel in °F / mph');
+    T.assert(/°F/.test(T.text('#detail')), 'hourly view in °F');
+    T.click('.unit-toggle [data-units="metric"]');
+    T.assert(/°C/.test(panelText()) && !/°F/.test(panelText()), 'back to °C');
+    T.key('Escape');
+  });
+
+  await T.test('theme toggle switches light/dark and redraws charts', () => {
+    D().querySelector('#content .day[data-day="0"]').click();
+    const btn = D().getElementById('theme-toggle');
+    const before = D().documentElement.dataset.theme || '';
+    btn.click();
+    const after = D().documentElement.dataset.theme;
+    T.assert(after && after !== before, `theme did not change (${before} -> ${after})`);
+    T.eq(btn.textContent, after === 'dark' ? '☀️' : '🌙', 'button icon');
+    T.assert(D().querySelectorAll('#detail canvas').length >= 5, 'charts still drawn');
+    btn.click();
+    T.key('Escape');
+  });
+
+  await T.test('About pop-up opens, loads and closes; Esc closes it before the hourly view', async () => {
+    D().querySelector('#content .day[data-day="0"]').click();
+    T.click('#about-btn');
+    const modal = D().getElementById('about');
+    T.assert(!modal.hidden, 'pop-up did not open');
+    T.assert(await T.waitFor(() => modal.querySelector('h2'), 40000), 'pop-up never showed a title');
+    const title = T.text('#about h2');
+    T.assert(!T.BAD_TEXT.test(modal.textContent), T.badSnippet(modal.textContent));
+    T.key('Escape');
+    T.assert(modal.hidden, 'Esc closes the pop-up');
+    T.assert(!D().getElementById('detail').hidden, '…but leaves the hourly view open');
+    T.key('Escape');
+    T.assert(D().getElementById('detail').hidden, 'second Esc closes the hourly view');
+    return title;
+  });
+
+  await T.test('map clicks load a place; zoomed in resolves to village level', async () => {
+    const L = T.win.L;
+    A.map.setView([37.51, 22.57], 7);
+    A.map.fire('click', { latlng: L.latLng(37.51, 22.57) });
+    T.assert(await loaded(), 'click did not load');
+    T.eq(A.state.geo.zoom, 10, 'zoomed out -> city level');
+    A.map.setView([37.51, 22.57], 13);
+    A.map.fire('click', { latlng: L.latLng(37.51, 22.57) });
+    T.assert(await T.waitFor(() => A.state && A.state.geo && A.state.geo.zoom === 14, 30000), 'zoomed in -> village level');
+    return A.state.place;
+  });
+
+  await T.test('weather outage: error + retry, nothing stale redrawn', async () => {
+    const realFetch = T.win.fetch;
+    let calls = 0;
+    T.win.fetch = (url, opts) => {
+      if (String(url).includes('api.open-meteo.com/v1/forecast')) { calls++; return Promise.resolve(new T.win.Response('busy', { status: 503 })); }
+      return realFetch.call(T.win, url, opts);
+    };
+    try {
+      await A.loadLocation(62.03, 129.73, 10);
+      T.eq(A.state, null, 'old place must be forgotten');
+      T.eq(calls, 2, 'one automatic retry');
+      T.assert(/Couldn't load weather/.test(panelText()), 'error message shown');
+      T.assert(D().getElementById('retry-weather'), 'Try again button');
+      T.click('.unit-toggle [data-units="imperial"]');
+      T.assert(/Couldn't load weather/.test(panelText()), 'unit toggle must not redraw an old place');
+      T.click('.unit-toggle [data-units="metric"]');
+    } finally {
+      T.win.fetch = realFetch;
+    }
+    T.click('#retry-weather');
+    T.assert(await loaded(), 'Try again did not recover');
+    T.assert(/Yakutsk/.test(T.text('#content h2')), 'recovered to the right place');
+  });
+});
