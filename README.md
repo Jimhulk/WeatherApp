@@ -2,7 +2,9 @@
 
 A simple static web app: click anywhere on the world map to see the current weather and a 7-day forecast (today included) for that spot. Select any of the 7 days to open an hour-by-hour breakdown (00:00–23:59): a "what to expect" summary, charts for temperature, rain chance, precipitation, snow, wind, humidity and cloud cover, and a full hourly table.
 
-Press **About this place** to open a postcard-style card for the spot you picked: a photo, a short introduction from Wikipedia, population and elevation. It uses the English article when there is one, otherwise the local-language article (clearly labelled), otherwise the nearest article within 10 km. Clicking inside a city (a district or neighbourhood) shows the city itself, with a link to the part you clicked.
+Press **About this place** to open a postcard-style card for the spot you picked: a photo, a short introduction from Wikipedia, population, elevation and area. It uses the English article when there is one, otherwise the local-language article (clearly labelled), otherwise the nearest article within 10 km. Clicking inside a city (a district or neighbourhood) shows the city itself, with a link to the part you clicked.
+
+The app also works out what is physically at the spot (an island, lake, sea, glacier, desert or national park), even when the address doesn't say: a click on an Arctic island that the map only knows as "Taymyrsky District" shows **October Revolution Island**, and open sea shows the sea or ocean. The panel's place name sharpens a moment after the weather appears, and the About card links the other answer ("In Taymyrsky District · read about it", or "Also here: Sahara"). Towns and villages still come first, lakes and seas win even inside a town's boundary, and an article right at the click (a summit, a research station) beats the area around it. Features are matched by their outline on the map; a few with no outline (the Sahara) are matched roughly by their size and are only ever shown as a secondary link, marked as approximate.
 
 Press **Listen to local radio** to hear live radio from around the spot you picked (within 50 km, else 250 km, else the country's most popular stations). The player docks at the bottom of the panel and keeps playing while you explore the map; it has play/pause, next station, volume and a station list. Only encrypted https streams are used, and a station that won't play is skipped automatically.
 
@@ -34,6 +36,7 @@ js/
   panel.js          side panel: current weather, air quality, 7-day forecast
   detail.js         hourly view of one day: highlights, charts, table
   about.js          "About this place" pop-up
+  features.js       what's physically at a spot: island, lake, sea, desert ...
   wiki.js           picks the Wikipedia article for a spot (+ Wikidata facts)
   radio.js          local radio search and the docked player
   theme.js          light/dark toggle
@@ -53,7 +56,7 @@ tests/              automated tests (see below)
 | Command | What it runs | Time |
 |---|---|---|
 | `python tests/run_tests.py` | static code checks, server, unit tests, UI tests | ~30 s |
-| `… --live` | + map layers, radio, known places, radio streams (live services) | ~3 min |
+| `… --live` | + map layers, radio, known places, natural features, radio streams (live services) | ~5 min |
 | `… --sweep` | + 100 seeded random places through the whole app | ~8 min |
 | `… --all` | everything | ~10 min |
 | `… unit places` | only the named groups | |
@@ -67,5 +70,6 @@ The browser tests drive the real app in a headless Edge or Chrome (auto-detected
 - [RainViewer](https://www.rainviewer.com/) for the rain radar layer
 - [Radio Browser](https://www.radio-browser.info/) for the local radio stations
 - [Chart.js](https://www.chartjs.org/) for the hourly charts
-- [Nominatim](https://nominatim.openstreetmap.org/) for place names (reverse geocoding)
+- [Nominatim](https://nominatim.openstreetmap.org/) for place names (reverse geocoding) and the outlines of lakes, islands and other features
+- [Marine Regions](https://www.marineregions.org/) (IHO Sea Areas, Flanders Marine Institute) for which sea or ocean a spot is in
 - [Wikipedia](https://www.wikipedia.org/) and [Wikidata](https://www.wikidata.org/) for the "About this place" card (text CC BY-SA; photos from Wikimedia Commons with their own credits)

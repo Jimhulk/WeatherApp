@@ -53,11 +53,17 @@ T.suite(async (T) => {
       T.assert(!/Couldn't load information/.test(dlg.textContent), 'About failed');
       T.assert(!T.BAD_TEXT.test(dlg.textContent), 'About: ' + T.badSnippet(dlg.textContent));
       const title = dlg.querySelector('h2')?.textContent || '(no title)';
-      const tags = [...dlg.querySelectorAll('.badge')].map((b) => b.textContent.trim()).join(' | ');
+      const tags = [...dlg.querySelectorAll('.badge')].map((b) => b.textContent.trim());
+      // The "also here" card, written as the tag it once was so baselines stay comparable.
+      const also = dlg.querySelector('.about-also');
+      if (also) {
+        const rough = /approximately/.test(also.textContent) ? ' (approximately)' : '';
+        tags.push(`🧭 Also here: ${also.querySelector('strong').textContent}${rough}${also.matches('a') ? ' · read about it' : ''}`);
+      }
       A.closeAbout();
       const radio = await A.findStations(A.state.lat.toFixed(4), A.state.lon.toFixed(4), A.state.geo?.cc);
       T.assert(radio.stations.every((s) => s.url_resolved.startsWith('https://')), 'radio returned a non-https station');
-      T.line(`#${String(i).padStart(2)} (${lat},${lon}) z${z} | ${A.state.place || '(unnamed)'} | about: ${title}${tags ? ' [' + tags + ']' : ''} | radio: ${radio.scope}`);
+      T.line(`#${String(i).padStart(2)} (${lat},${lon}) z${z} | ${A.state.place || '(unnamed)'} | about: ${title}${tags.length ? ' [' + tags.join(' | ') + ']' : ''} | radio: ${radio.scope}`);
     });
   }
 });

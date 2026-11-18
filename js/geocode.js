@@ -19,9 +19,30 @@ const SUBDIVISION_TYPES = new Set([
   'suburb', 'quarter', 'neighbourhood', 'city_district', 'district', 'borough', 'subdistrict', 'city_block',
 ]);
 
+// Address parts (and place types) that mean the spot is in a settlement.
+export const SETTLEMENT_KEYS = [
+  'city', 'town', 'village', 'hamlet', 'isolated_dwelling', 'suburb', 'neighbourhood', 'quarter', 'city_district', 'borough',
+];
+
+// Larger side of a Nominatim bounding box ([south, north, west, east]) in km;
+// 0 when there is none. Big cities measure 40–80 km.
+const MAX_SETTLEMENT_KM = 150;
+export function extentKm(bbox) {
+  const [s, n, w, e] = (bbox || []).map(Number);
+  if (![s, n, w, e].every(Number.isFinite)) return 0;
+  const ns = (n - s) * 111.3;
+  const ew = (e - w) * 111.3 * Math.cos((((s + n) / 2) * Math.PI) / 180);
+  return Math.max(ns, ew);
+}
+
 // Nominatim's usage policy allows at most 1 request per second; queue calls.
+// A busy / rate-limited answer or a network blip is retried once (queued
+// again, after a back-off when rate-limited), so a hiccup doesn't look like
+// "nothing here".
 let nextNominatimAt = 0;
-export async function nominatimReverse(lat, lon, zoom, signal) {
+const NOMINATIM_BACKOFF_MS = 5000;
+async function nominatim(endpoint, params, signal, retry = true) {
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   const wait = Math.max(0, nextNominatimAt - Date.now());
   nextNominatimAt = Date.now() + wait + 1100;
   if (wait) {
@@ -30,13 +51,60 @@ export async function nominatimReverse(lat, lon, zoom, signal) {
       signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); }, { once: true });
     });
   }
-  const params = new URLSearchParams({
-    format: 'jsonv2', lat, lon, zoom: String(zoom), extratags: '1', namedetails: '1', 'accept-language': 'en',
-  });
-  const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`, { signal });
-  if (!res.ok) return null;
-  const j = await res.json();
-  return j.error || !j.address ? null : j;
+  const q = new URLSearchParams({ format: 'jsonv2', extratags: '1', namedetails: '1', 'accept-language': 'en', ...params });
+  let res;
+  try {
+    res = await fetch(`https://nominatim.openstreetmap.org/${endpoint}?${q}`, { signal });
+  } catch (err) {
+    if (err.name === 'AbortError' || !retry) throw err;
+    // In a browser a "too many requests" answer arrives without CORS headers,
+    // so it surfaces as a network error: back off just the same.
+    nextNominatimAt = Math.max(nextNominatimAt, Date.now() + NOMINATIM_BACKOFF_MS);
+    return nominatim(endpoint, params, signal, false);
+  }
+  if ((res.status === 429 || res.status >= 500) && retry) {
+    // "Too many requests": back off for a few seconds (this and every queued
+    // request), as the service asks, before the one retry.
+    if (res.status === 429) nextNominatimAt = Math.max(nextNominatimAt, Date.now() + NOMINATIM_BACKOFF_MS);
+    return nominatim(endpoint, params, signal, false);
+  }
+  return res.ok ? res.json() : null;
+}
+
+export async function nominatimReverse(lat, lon, zoom, signal) {
+  const j = await nominatim('reverse', { lat, lon, zoom: String(zoom) }, signal);
+  return !j || j.error || !j.address ? null : j;
+}
+
+// The natural feature at a spot (lake, glacier, bay, river...) with its outline,
+// simplified to ~200 m — plenty to tell whether a click is inside it.
+export async function nominatimNatural(lat, lon, signal) {
+  const j = await nominatim('reverse', {
+    lat, lon, zoom: '14', layer: 'natural', polygon_geojson: '1', polygon_threshold: '0.002',
+  }, signal);
+  return !j || j.error ? null : j;
+}
+
+// Outlines of map objects by id ("R3542196" = a relation, "W…" a way), up to
+// 50 per call, simplified to `simplifyDeg` (0.01° ≈ 1 km: fine for big islands,
+// too coarse for a 300 m islet).
+export async function nominatimOutlines(osmIds, signal, simplifyDeg = 0.01) {
+  if (!osmIds.length) return [];
+  const j = await nominatim('lookup', {
+    osm_ids: osmIds.join(','), polygon_geojson: '1', polygon_threshold: String(simplifyDeg),
+  }, signal);
+  return Array.isArray(j) ? j : [];
+}
+
+// Map objects of one category ("island") whose centre lies in a box around a
+// point. Category searches return no outlines, only bounding boxes.
+export async function nominatimNearby(category, lat, lon, halfKm, signal) {
+  const dLat = halfKm / 111.3;
+  const dLon = halfKm / (111.3 * Math.max(0.05, Math.cos((lat * Math.PI) / 180)));
+  const clampLon = (x) => Math.max(-180, Math.min(180, x));
+  const viewbox = [clampLon(lon - dLon), Math.min(90, lat + dLat), clampLon(lon + dLon), Math.max(-90, lat - dLat)].join(',');
+  const j = await nominatim('search', { q: category, viewbox, bounded: '1', limit: '50' }, signal);
+  return Array.isArray(j) ? j : [];
 }
 
 // The Wikidata / Wikipedia tags of a Nominatim result, if it is a real place.
@@ -92,8 +160,17 @@ export async function fetchPlace(lat, lon, zoom, signal) {
       inCity: !!(showParent && (place
         ? SUBDIVISION_TYPES.has(j.addresstype)
         : !a.village && !a.hamlet && !a.town && !!a.city)),
+      // In a town, village, ... (vs. open country, a district, the sea): natural
+      // features (islands, deserts) are only looked up outside settlements.
+      // Some desert and tundra municipalities carry their village's name but
+      // span hundreds of km (Tazrouk, Algeria: 360 × 460 km); those are open country.
+      inSettlement: SETTLEMENT_KEYS.some((k) => a[k]) && extentKm(j.boundingbox) <= MAX_SETTLEMENT_KM,
       subName: primary, // the clicked part's name ("Mirabad District"), or null if meaningless
       zoom,
+      at: [Number(j.lat), Number(j.lon)], // where the matched map object (village, road...) is
+      // ...and whether it is just a point (a village's centre), rather than an
+      // area or road that reaches the click
+      atPoint: j.osm_type === 'node',
       place, // tags of the exact place, or null if the click resolved to e.g. a road
       // Names of the spot itself (not its parent city), for matching nearby articles.
       names: (place ? place.names : [settlement]).filter(Boolean),

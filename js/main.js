@@ -9,11 +9,12 @@ import { getUnits, setUnits, conv, unit, fmt, compass } from './format.js';
 import { weatherInfo } from './weather-codes.js';
 import { fetchWeather } from './weather-api.js';
 import { fetchAirQuality, aqiBand, pollenLevel, airSeries, dailyWorstAqi } from './air.js';
-import { fetchPlace, placeTags, lookupZoomFor } from './geocode.js';
+import { fetchPlace, placeTags, lookupZoomFor, extentKm } from './geocode.js';
 import { fetchAbout, bestClaim, entityFacts } from './wiki.js';
 import { map, onMapClick } from './map.js';
 import { nightPolygon, setNight, setRadar, radar, radarBar } from './layers.js';
-import { content, render, showLoading, showLoadError, dailyMeans } from './panel.js';
+import { fetchFeature, featureLabel, inGeometry, distanceToLineM } from './features.js';
+import { content, render, renderPlaceName, showLoading, showLoadError, dailyMeans } from './panel.js';
 import { openDay, closeDay, renderDetail } from './detail.js';
 import { openAbout, closeAbout, isAboutOpen, refreshAboutUnits, aboutCache } from './about.js';
 import {
@@ -44,8 +45,23 @@ async function loadLocation(lat, lon, lookupZoom = 10) {
       fetchPlace(lat, lon, lookupZoom, signal),
       fetchAirQuality(lat, lon, signal),
     ]);
-    app.state = { lat, lon, place: geo && geo.label, geo, data, air };
+    const state = { lat, lon, place: geo && geo.label, geo, data, air, feature: null };
+    // What's physically here (island, lake, sea...) takes a few more lookups:
+    // the panel shows right away and its place name sharpens when they're done.
+    // "About this place" waits for the same lookups.
+    state.featureReady = fetchFeature(lat, lon, geo, data.elevation, signal)
+      .catch(() => null)
+      .then((feature) => {
+        if (feature && app.state === state) {
+          state.feature = feature;
+          state.place = featureLabel(feature, geo);
+          renderPlaceName();
+        }
+        return feature;
+      });
+    app.state = state;
     render();
+    await state.featureReady; // lets callers (and tests) know when the spot is fully resolved
   } catch (err) {
     if (err.name === 'AbortError') return;
     showLoadError(err.message);
@@ -102,8 +118,9 @@ window.WorldWeatherTest = {
   get units() { return getUnits(); },
   map, radar, radarBar, radioAudio, radioState, radioEl, aboutCache, RADIO_CODECS,
   loadLocation, render, openDay, closeDay, renderDetail, openAbout, closeAbout,
-  fetchPlace, fetchAbout, findStations, listenHere, setNight, setRadar, nightPolygon,
+  fetchPlace, fetchFeature, fetchAbout, findStations, listenHere, setNight, setRadar, nightPolygon,
   pure: {
+    inGeometry, distanceToLineM, featureLabel, extentKm,
     weatherInfo, conv, unit, fmt, missing, round1, round2, compass, escapeHtml, hourOf, timeOf,
     sunInfo, parseDate, aqiBand, pollenLevel, airSeries, dailyWorstAqi, dailyMeans, rangeText,
     argMax, argMin, sum, avg, normName, coreName, distanceM, bestClaim, entityFacts, placeTags,

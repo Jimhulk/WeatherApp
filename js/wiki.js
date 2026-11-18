@@ -2,7 +2,7 @@
 // clicked spot and gathers its text, photo and Wikidata facts.
 import { normName, coreName, distanceM } from './util.js';
 import { fetchRetry } from './net.js';
-import { placeTags, nominatimReverse } from './geocode.js';
+import { placeTags, nominatimReverse, SETTLEMENT_KEYS } from './geocode.js';
 
 // Main Wikipedia language per country, for the "local language" fallback when
 // the place itself carries no language hint. English is always tried first.
@@ -28,16 +28,37 @@ async function wikiApi(lang, params) {
   return res.json();
 }
 
+async function wikidataApi(params, signal) {
+  const q = new URLSearchParams({ ...params, format: 'json', origin: '*' });
+  const res = await fetchRetry(`https://www.wikidata.org/w/api.php?${q}`, { signal });
+  if (!res.ok) throw new Error(`Wikidata returned ${res.status}`);
+  return res.json();
+}
+
 // withClaims=false fetches only the article links: a country's full entry is ~1 MB.
 async function wikidataEntity(qid, withClaims = true) {
   if (!qid) return null;
-  const q = new URLSearchParams({
-    action: 'wbgetentities', ids: qid, props: withClaims ? 'sitelinks|claims|labels|aliases' : 'sitelinks', format: 'json', origin: '*',
-  });
-  const res = await fetchRetry(`https://www.wikidata.org/w/api.php?${q}`);
-  if (!res.ok) throw new Error(`Wikidata returned ${res.status}`);
-  const e = (await res.json()).entities?.[qid];
+  const j = await wikidataApi({ action: 'wbgetentities', ids: qid, props: withClaims ? 'sitelinks|claims|labels|aliases' : 'sitelinks' });
+  const e = j.entities?.[qid];
   return e && !('missing' in e) ? e : null;
+}
+
+// Statements and English names of many items (50 per request).
+export async function wikidataEntities(qids, signal) {
+  const out = [];
+  for (let i = 0; i < qids.length; i += 50) {
+    const j = await wikidataApi({
+      action: 'wbgetentities', ids: qids.slice(i, i + 50).join('|'), props: 'claims|labels', languages: 'en|mul',
+    }, signal);
+    out.push(...Object.values(j.entities || {}).filter((e) => !('missing' in e)));
+  }
+  return out;
+}
+
+// Item ids matching a Wikidata search, e.g. "haswbstatement:P31=Q23442 nearcoord:100km,79.4,97".
+export async function wikidataSearch(query, limit, signal) {
+  const j = await wikidataApi({ action: 'query', list: 'search', srsearch: query, srlimit: String(limit), srprop: '', srnamespace: '0' }, signal);
+  return (j.query?.search || []).map((s) => s.title).filter((t) => /^Q\d+$/.test(t));
 }
 
 // Best statement for a property: the most recent one (by its P585 "point in
@@ -50,6 +71,9 @@ export function bestClaim(entity, pid) {
   const pref = (c) => (c.rank === 'preferred' ? 1 : 0);
   return all.slice().sort((a, b) => when(b).localeCompare(when(a)) || pref(b) - pref(a))[0];
 }
+
+// Area units Wikidata uses, in km².
+const AREA_UNITS = { Q712226: 1, Q25343: 1e-6, Q35852: 0.01, Q232291: 2.589988, Q81292: 0.00404686 };
 
 export function entityFacts(entity) {
   const facts = {};
@@ -65,6 +89,12 @@ export function entityFacts(entity) {
     const n = Number(v.amount);
     if (/Q11573$/.test(v.unit)) facts.elevationM = n;          // metre
     else if (/Q3710$/.test(v.unit)) facts.elevationM = n * 0.3048; // foot
+  }
+  const area = bestClaim(entity, 'P2046');
+  if (area) {
+    const v = area.mainsnak.datavalue.value;
+    const perKm2 = AREA_UNITS[String(v.unit).replace(/^.*\//, '')];
+    if (perKm2 && Number(v.amount) > 0) facts.areaKm2 = Number(v.amount) * perKm2;
   }
   const img = bestClaim(entity, 'P18');
   if (img) facts.image = img.mainsnak.datavalue.value;
@@ -102,10 +132,12 @@ async function plausibleArticle(a, p, lat, lon) {
 }
 
 // The article for one place's tags: English, else a local-language one.
+// A failing request is an error (the pop-up offers "Try again"), never a
+// silent "no article": that would send the search on to a wrong answer.
 async function articleForPlace(p, cc, lat, lon) {
   let a = null;
   if (p.qid) {
-    const entity = await wikidataEntity(p.qid, !p.coarse).catch(() => null);
+    const entity = await wikidataEntity(p.qid, !p.coarse);
     const links = entity?.sitelinks || {};
     if (links.enwiki) a = { lang: 'en', title: links.enwiki.title, entity };
     else {
@@ -118,7 +150,7 @@ async function articleForPlace(p, cc, lat, lon) {
     // Only a Wikipedia tag: look for an English version, then the country's language.
     const j = await wikiApi(p.wikiLang, {
       action: 'query', prop: 'langlinks', lllimit: 'max', titles: p.wikiTitle, redirects: '1',
-    }).catch(() => null);
+    });
     const page = j?.query?.pages?.[0];
     // The map data can point at a page that doesn't exist (e.g. "pt:Pante-Macassar",
     // the real one is "Pante Macassar"): then move on to the other fallbacks.
@@ -130,7 +162,9 @@ async function articleForPlace(p, cc, lat, lon) {
     else if (country && country !== p.wikiLang && find(country)) a = { lang: country, title: find(country) };
     else a = { lang: p.wikiLang, title: page.title };
   }
-  if (a && !p.coarse && !(await plausibleArticle(a, p, lat, lon))) return null;
+  // `trusted` tags come from an exact id match (a sea's Marine Regions id, a
+  // Wikidata search), not from hand-made map tags: no plausibility check.
+  if (a && !p.coarse && !p.trusted && !(await plausibleArticle(a, p, lat, lon))) return null;
   return a;
 }
 
@@ -190,20 +224,104 @@ async function searchByName(lat, lon, names, langs, context = '', country = '') 
   return null;
 }
 
-// Decide which article describes the clicked spot:
-//  0. a click inside a city (district / neighbourhood): the city, with the part as a link
-//  1. the exact place's own article (village, town, ...)
-//  2. a nearby article whose title matches the place's name, or a name search
-//  3. the containing town/city, or the wider area's article — zoomed-in clicks
-//  4. the nearest article within 10 km
-//  5. the region (state / province) as a last resort
-async function chooseArticle(lat, lon, geo) {
+// The nearby article whose title matches one of the names best (exact, then
+// contained), and whether it matched at all.
+function bestMatch(hits, names) {
+  const ns = names.map(normName);
+  const score = (title) => {
+    const t = normName(title);
+    if (ns.includes(t)) return 0;
+    if (ns.some((n) => n.includes(t))) return 1;
+    return 2;
+  };
+  const sorted = hits.slice().sort((a, b) => score(a.title) - score(b.title) || a.dist - b.dist);
+  return sorted.length ? { hit: sorted[0], matched: score(sorted[0].title) < 2 } : null;
+}
+
+// Without a name match: among articles close to the nearest one, prefer the
+// biggest feature (a mountain or island over a museum or statue), then the
+// nearest, and on an exact tie the shortest title — so "Mount Everest" beats
+// "1963 American Mount Everest expedition" (same spot), and "McMurdo Station"
+// (185 m) beats "Icestock" (239 m).
+function bestNearby(hits) {
+  if (!hits.length) return null;
+  // Countries (incl. historic ones like "Gran Colombia") are pinned to their
+  // capital, and events ("2003 El Nogal Club bombing") aren't places — neither
+  // is a "nearby" answer.
+  const usable = hits.filter((h) => h.type !== 'country' && h.type !== 'event');
+  if (!usable.length) return null;
+  const nearestUsable = Math.min(...usable.map((h) => h.dist));
+  const close = usable.filter((h) => h.dist <= Math.max(500, nearestUsable * 2));
+  // Features over 50 km across (regions, states) get no size bonus either.
+  const dim = (h) => { const d = Number.parseFloat(h.dim) || 0; return d > 50000 ? 0 : d; };
+  return close.sort((a, b) => dim(b) - dim(a) || a.dist - b.dist || a.title.length - b.title.length)[0];
+}
+
+const sameArticle = (a, b) => !!(a && b && a.lang === b.lang && a.title === b.title);
+
+// The natural feature at the spot (features.js) against the other answers,
+// e.g. October Revolution Island vs. Taymyrsky District:
+//  - water always wins (Lake Geneva, not the town whose boundary reaches into
+//    it), and so does ice over an empty district (the Greenland ice sheet)
+//  - an article right at the click beats any area around it (a summit, a station)
+//  - a town or village beats any feature around it (Tazhong, not the Taklamakan
+//    Desert), and a roughly matched feature never pushes out a known place
+//  - otherwise the smaller area is the more specific answer (a desert doesn't
+//    push out the district inside it, an island does push out its district)
+// Returns { pick } when that decides it, { also } when the usual steps should
+// pick and the feature becomes the "also here" link, or null (no article).
+const AT_SPOT_M = 1000;
+async function featureChoice(lat, lon, geo, feature, nearbyHits, ownArticle) {
+  const place = geo?.place && !geo.place.coarse ? geo.place : null;
+  if (place && feature.qid && place.qid === feature.qid) return null; // the address already is the feature
+  const tags = {
+    type: 'feature', coarse: false, name: feature.name, names: [feature.name], allNames: [feature.name],
+    qid: feature.qid, wikiLang: feature.wikiLang, wikiTitle: feature.wikiTitle, trusted: feature.source !== 'map',
+  };
+  // A failing lookup is an error ("Try again"), not "nothing here".
+  let art = await articleForPlace(tags, geo?.cc, lat, lon);
+  // No article of its own: what it is part of (North Pacific -> Pacific Ocean).
+  for (const qid of feature.partOf || []) {
+    if (art) break;
+    art = await articleForPlace({ ...tags, qid, wikiLang: null, wikiTitle: null }, geo?.cc, lat, lon);
+  }
+  if (!art) return null;
+  const also = { name: feature.name, article: art, rough: !!feature.rough };
+  // Water and ice are the surface itself: nothing else is "there" (an empty
+  // municipality on the Greenland ice sheet is still the ice sheet).
+  const surface = feature.water || feature.ice;
+  if (!feature.water) {
+    const spot = bestNearby((await nearbyHits()).filter((h) => h.dist <= AT_SPOT_M && !(Number.parseFloat(h.dim) > 50000)));
+    if (spot && !sameArticle(spot, art)) return { pick: { lang: spot.lang, title: spot.title, kind: 'nearby', dist: spot.dist, also } };
+    if ((SETTLEMENT_KEYS.includes(place?.type) && !feature.apart) || feature.rough) return { also };
+  }
+  const own = place ? await ownArticle() : null;
+  if (sameArticle(own, art)) return null; // one and the same: the usual steps show it
+  if (own && !surface) {
+    const ownArea = entityFacts(own.entity).areaKm2;
+    const featureArea = entityFacts(art.entity).areaKm2;
+    if (ownArea && featureArea && ownArea < featureArea) return { also };
+  }
+  const ownName = place?.name || geo?.subName;
+  return {
+    pick: {
+      ...art,
+      kind: 'feature',
+      water: !!feature.water,
+      near: !!(feature.water || feature.apart), // "Near Charles Brook", not "In"
+      also: ownName ? { name: ownName, article: own, context: true } : null,
+    },
+  };
+}
+
+// Decide which article describes the clicked spot: the natural feature there
+// (see featureChoice), else the address's article (addressArticle). Whichever
+// doesn't win stays one click away.
+async function chooseArticle(lat, lon, geo, feature) {
   const cc = geo?.cc;
   const langs = ['en', ...localLangs(geo?.place, cc)].filter((l, i, arr) => arr.indexOf(l) === i);
 
-  // Nearby articles (10 km), fetched once and reused by several steps. A title
-  // matching a known name wins over a merely closer one ("Tikopia" beats
-  // "Tikopia language" at 0 m).
+  // Nearby articles (10 km), fetched once and reused by several steps.
   let nearby;
   const nearbyHits = async () => {
     if (nearby) return nearby;
@@ -217,36 +335,29 @@ async function chooseArticle(lat, lon, geo) {
     }
     return nearby;
   };
-  const bestMatch = (hits, names) => {
-    const ns = names.map(normName);
-    const score = (title) => {
-      const t = normName(title);
-      if (ns.includes(t)) return 0;
-      if (ns.some((n) => n.includes(t))) return 1;
-      return 2;
-    };
-    const sorted = hits.slice().sort((a, b) => score(a.title) - score(b.title) || a.dist - b.dist);
-    return sorted.length ? { hit: sorted[0], matched: score(sorted[0].title) < 2 } : null;
-  };
-  // Without a name match: among articles close to the nearest one, prefer the
-  // biggest feature (a mountain or island over a museum or statue), then the
-  // nearest, and on an exact tie the shortest title — so "Mount Everest" beats
-  // "1963 American Mount Everest expedition" (same spot), and "McMurdo Station"
-  // (185 m) beats "Icestock" (239 m).
-  const bestNearby = (hits) => {
-    if (!hits.length) return null;
-    // Countries (incl. historic ones like "Gran Colombia") are pinned to their
-    // capital, and events ("2003 El Nogal Club bombing") aren't places — neither
-    // is a "nearby" answer.
-    const usable = hits.filter((h) => h.type !== 'country' && h.type !== 'event');
-    if (!usable.length) return null;
-    const nearestUsable = Math.min(...usable.map((h) => h.dist));
-    const close = usable.filter((h) => h.dist <= Math.max(500, nearestUsable * 2));
-    // Features over 50 km across (regions, states) get no size bonus either.
-    const dim = (h) => { const d = Number.parseFloat(h.dim) || 0; return d > 50000 ? 0 : d; };
-    return close.sort((a, b) => dim(b) - dim(a) || a.dist - b.dist || a.title.length - b.title.length)[0];
-  };
+  // The address's own place article, looked up once.
+  let own;
+  const ownArticle = () => (own ||= articleForPlace(geo.place, cc, lat, lon));
 
+  const f = feature ? await featureChoice(lat, lon, geo, feature, nearbyHits, ownArticle) : null;
+  if (f?.pick) return f.pick;
+  const pick = await addressArticle(lat, lon, geo, { langs, nearbyHits, ownArticle });
+  if (!f?.also) return pick;
+  if (!pick) return { ...f.also.article, kind: 'feature', rough: f.also.rough, water: !!feature.water };
+  return sameArticle(pick, f.also.article) ? pick : { ...pick, also: f.also };
+}
+
+// The article for the address:
+//  0. a click inside a city (district / neighbourhood): the city, with the part as a link
+//  1. the exact place's own article (village, town, ...)
+//  2. a nearby article whose title matches the place's name, or a name search
+//  3. the containing town/city, or the wider area's article — zoomed-in clicks
+//  4. the nearest article within 10 km
+//  5. the region (state / province) as a last resort
+// A title matching a known name wins over a merely closer article ("Tikopia"
+// beats "Tikopia language" at 0 m).
+async function addressArticle(lat, lon, geo, { langs, nearbyHits, ownArticle }) {
+  const cc = geo?.cc;
   // 0. Clicked inside a city: people mean the city ("Tashkent", not "Mirabad
   //    District"). The district's own article stays one click away.
   if (geo?.inCity) {
@@ -254,14 +365,14 @@ async function chooseArticle(lat, lon, geo) {
     const city = m?.matched ? { lang: m.hit.lang, title: m.hit.title }
       : await searchByName(lat, lon, geo.parentNames, langs, geo.stateName, geo.country);
     if (city) {
-      const sub = geo.place ? await articleForPlace(geo.place, cc, lat, lon).catch(() => null) : null;
+      const sub = geo.place ? await ownArticle().catch(() => null) : null;
       return { lang: city.lang, title: city.title, kind: 'city', subName: geo.subName, sub: geo.subName ? sub : null };
     }
   }
 
   // 1. The exact place's own article.
   if (geo?.place && !geo.place.coarse) {
-    const a = await articleForPlace(geo.place, cc, lat, lon);
+    const a = await ownArticle();
     if (a) return { ...a, kind: 'place' };
   }
 
@@ -324,8 +435,9 @@ async function imageCredit(lang, file) {
   return { artist: artist.slice(0, 120), license: meta.LicenseShortName?.value || '', page: ii.descriptionurl };
 }
 
-export async function fetchAbout(lat, lon, geo) {
-  const pick = await chooseArticle(lat, lon, geo);
+// `feature` is fetchFeature's result for the spot (or a promise of it), if any.
+export async function fetchAbout(lat, lon, geo, feature = null) {
+  const pick = await chooseArticle(lat, lon, geo, await feature);
   if (!pick) return null;
 
   // A local-language pick may have an English version the earlier steps
@@ -376,6 +488,17 @@ export async function fetchAbout(lat, lon, geo) {
     regionType: pick.regionType, // 'country' when the fallback is a whole country
     subName: pick.subName, // the district / neighbourhood clicked, when showing its city
     sub: pick.sub,         // its own article ({ lang, title }), if it has one
+    rough: pick.rough,     // the feature was matched by its size, not an outline
+    water: pick.water,
+    near: pick.near,
+    // The other answer for the spot: the district a feature lies in
+    // ({ context: true }), or the feature at a place that won on size.
+    also: pick.also ? {
+      name: pick.also.name,
+      article: pick.also.article ? { lang: pick.also.article.lang, title: pick.also.article.title } : null,
+      rough: !!pick.also.rough,
+      context: !!pick.also.context,
+    } : null,
     // Plain-text extracts leave empty brackets where pronunciation guides were
     // ("Tashkent ( ), also spelled…"); drop those.
     paragraphs: page.extract.split('\n')

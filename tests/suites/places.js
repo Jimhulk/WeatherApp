@@ -24,12 +24,15 @@ T.suite(async (T) => {
     ['Cairo (no repeated names)', 30.044, 31.236, 10, { label: /^Cairo, Egypt$/ }],
     ['Northern Territory (territory = region)', -22.714, 130.175, 10, { label: /Northern Territory/, kind: 'region' }],
     ['Tissi in Chad (same-name place across the border rejected)', 10.939, 22.787, 14, { title: /^Tissi, Chad$/ }],
-    ['Open Pacific -> nothing', -30, -140, 10, { title: null }],
+    ['Open Pacific -> the ocean', -30, -140, 10, { title: /^Pacific Ocean$/, kind: 'feature' }],
   ];
   for (const [name, lat, lon, z, expect] of cases) {
     await T.test(name, async () => {
-      const geo = await A.fetchPlace(lat, lon, z, new T.win.AbortController().signal);
-      const r = await A.fetchAbout(lat, lon, geo);
+      // The whole path the app takes: place name, the feature there, then the article.
+      await A.loadLocation(lat, lon, z);
+      T.assert(A.state, 'the spot did not load (weather failed?)');
+      const { geo, feature } = A.state;
+      const r = await A.fetchAbout(lat, lon, geo, feature);
       const got = r ? `${r.title} [${r.lang}, ${r.kind}${r.subName ? `, in ${r.subName}` : ''}]` : '(nothing)';
       if (expect.label) T.assert(expect.label.test(geo?.label || ''), `label "${geo?.label}"`);
       if (expect.title === null) T.eq(r, null, 'expected no article');

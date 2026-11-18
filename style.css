@@ -340,6 +340,31 @@ body.modal-open { overflow: hidden; }
 .about-body .coords { color: var(--muted); font-size: 0.88rem; margin-top: 2px; }
 .about-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .about-tags .badge a { color: inherit; text-decoration: underline; }
+.about-also {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+  flex-wrap: wrap; /* on a phone, "Read about it" moves under the name */
+}
+a.about-also:hover { background: var(--warn-bg); }
+.about-also-icon { font-size: 1.6rem; line-height: 1; }
+.about-also-text { flex: 1; font-size: 1.05rem; }
+.about-also-label {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.about-also-go { margin-left: auto; color: var(--accent); font-weight: 600; white-space: nowrap; }
 .about-text { margin-top: 12px; line-height: 1.55; }
 .about-text p { margin: 0 0 10px; }
 .about-facts { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin: 14px 0 0; }

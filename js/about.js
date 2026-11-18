@@ -25,7 +25,7 @@ export function openAbout() {
     <div class="status"><div class="spinner"></div>Looking up ${escapeHtml(state.place || 'this spot')}…</div>`;
   aboutDialog.querySelector('.modal-close').focus();
 
-  if (!aboutCache.has(key)) aboutCache.set(key, fetchAbout(state.lat, state.lon, state.geo));
+  if (!aboutCache.has(key)) aboutCache.set(key, fetchAbout(state.lat, state.lon, state.geo, state.featureReady));
   aboutCache.get(key).then((result) => {
     if (aboutKey !== key || aboutModal.hidden) return; // closed or moved on meanwhile
     aboutResult = result;
@@ -58,6 +58,37 @@ export function refreshAboutUnits() {
 
 const closeButton = () => '<button type="button" class="icon-btn modal-close" data-close aria-label="Close">✕</button>';
 
+const wikiHref = (article) => `https://${article.lang}.wikipedia.org/wiki/${encodeURIComponent(article.title.replace(/ /g, '_'))}`;
+const inLanguage = (article) => (article.lang !== 'en' ? ` (in ${escapeHtml(languageName(article.lang))})` : '');
+
+// " · read about it" linking to another article ({ lang, title }), or nothing.
+function readAbout(article) {
+  if (!article) return '';
+  return ` · <a href="${escapeHtml(wikiHref(article))}" target="_blank" rel="noopener">read about it${inLanguage(article)}</a>`;
+}
+
+// The other thing at this spot (e.g. the Sahara around a district), as a card
+// that stands out from the small tags: the whole card links to its article.
+function alsoCard(also) {
+  const inner = `
+    <span class="about-also-icon" aria-hidden="true">🧭</span>
+    <span class="about-also-text">
+      <span class="about-also-label">Also here</span>
+      <strong>${escapeHtml(also.name)}</strong>${also.rough ? ' <span class="muted">(approximately)</span>' : ''}
+    </span>
+    ${also.article ? `<span class="about-also-go">Read about it${inLanguage(also.article)} →</span>` : ''}`;
+  return also.article
+    ? `<a class="about-also" href="${escapeHtml(wikiHref(also.article))}" target="_blank" rel="noopener">${inner}</a>`
+    : `<div class="about-also">${inner}</div>`;
+}
+
+// 14204 -> "14,204 km²"; small areas keep a decimal ("3.2 km²").
+function areaText(km2) {
+  const v = isMetric() ? km2 : km2 / 2.589988;
+  const n = v < 10 ? round1(v).toLocaleString('en-US') : Math.round(v).toLocaleString('en-US');
+  return `${n} ${isMetric() ? 'km²' : 'sq mi'}`;
+}
+
 function renderAbout() {
   const r = aboutResult;
   const where = app.state.geo?.region || '';
@@ -67,8 +98,10 @@ function renderAbout() {
       <div class="about-body about-empty">
         <div class="empty-icon">🌊</div>
         <h2 id="about-title">No information about this spot</h2>
-        <p class="muted">There's no Wikipedia article for this place or anywhere within 10 km${where ? ` (${escapeHtml(where)})` : ''}.
-        It may be open water or a very remote area.</p>
+        ${app.state.feature
+          ? `<p class="muted">You're at ${escapeHtml(app.state.feature.name)}, but there's no Wikipedia article for it or anywhere within 10 km.</p>`
+          : `<p class="muted">There's no Wikipedia article for this place or anywhere within 10 km${where ? ` (${escapeHtml(where)})` : ''}.
+        It may be open water or a very remote area.</p>`}
       </div>`;
     return;
   }
@@ -77,15 +110,9 @@ function renderAbout() {
   if (r.kind === 'nearby') tags.push(`📍 Nearby · ${r.dist < 1000 ? `${Math.round(r.dist)} m` : `${round1(r.dist / 1000)} km`} away`);
   if (r.kind === 'wider') tags.push(`🔎 No article for ${escapeHtml(r.narrowName || 'this spot')} · showing the wider area`);
   if (r.kind === 'region') tags.push(`🗺️ Nothing more specific found · showing the ${r.regionType === 'country' ? 'country' : 'region'}`);
-  if (r.kind === 'city' && r.subName) {
-    let link = '';
-    if (r.sub) {
-      const href = `https://${r.sub.lang}.wikipedia.org/wiki/${encodeURIComponent(r.sub.title.replace(/ /g, '_'))}`;
-      const inLang = r.sub.lang !== 'en' ? ` (in ${escapeHtml(languageName(r.sub.lang))})` : '';
-      link = ` · <a href="${escapeHtml(href)}" target="_blank" rel="noopener">read about it${inLang}</a>`;
-    }
-    tags.push(`📍 You clicked in ${escapeHtml(r.subName)}${link}`);
-  }
+  if (r.kind === 'city' && r.subName) tags.push(`📍 You clicked in ${escapeHtml(r.subName)}${readAbout(r.sub)}`);
+  if (r.kind === 'feature' && r.rough) tags.push('≈ Approximate · matched by its size, the map has no outline for it');
+  if (r.also?.context) tags.push(`📍 ${r.near ? 'Near' : 'In'} ${escapeHtml(r.also.name)}${readAbout(r.also.article)}`);
   if (r.lang !== 'en') tags.push(`🌐 Only available in ${escapeHtml(languageName(r.lang))}`);
 
   const f = r.facts;
@@ -93,10 +120,11 @@ function renderAbout() {
   if (f.population) {
     factTiles.push(`<div class="stat"><div class="label">Population</div><div class="value">${f.population.toLocaleString('en-US')}</div>${f.populationYear ? `<div class="sub">${f.populationYear}</div>` : ''}</div>`);
   }
-  if (!missing(f.elevationM)) {
+  if (!missing(f.elevationM) && !r.water) { // a sea's "elevation 0 m" says nothing
     const elev = isMetric() ? `${Math.round(f.elevationM).toLocaleString('en-US')} m` : `${Math.round(f.elevationM / 0.3048).toLocaleString('en-US')} ft`;
     factTiles.push(`<div class="stat"><div class="label">Elevation</div><div class="value">${elev}</div></div>`);
   }
+  if (f.areaKm2) factTiles.push(`<div class="stat"><div class="label">Area</div><div class="value">${areaText(f.areaKm2)}</div></div>`);
 
   // Keep it postcard-sized: up to 3 paragraphs / ~1200 characters.
   const paras = [];
@@ -124,6 +152,7 @@ function renderAbout() {
       ${tags.length ? `<div class="about-tags">${tags.map((t) => `<span class="badge">${t}</span>`).join('')}</div>` : ''}
       <h2 id="about-title" lang="${escapeHtml(r.lang)}">${escapeHtml(r.title)}</h2>
       ${where ? `<div class="coords">${escapeHtml(where)}</div>` : ''}
+      ${r.also && !r.also.context ? alsoCard(r.also) : ''}
       <div class="about-text" lang="${escapeHtml(r.lang)}">${paras.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}</div>
       ${factTiles.length ? `<div class="stats about-facts">${factTiles.join('')}</div>` : ''}
       <div class="about-footer">

@@ -141,6 +141,48 @@ T.suite(async (T) => {
     T.eq(P.placeTags({ addresstype: 'territory', name: 'Northern Territory' }).coarse, true);
     T.eq(P.placeTags({ addresstype: 'city', name: 'X', extratags: { wikidata: 'not-a-qid' } }).qid, null);
     T.eq(P.lookupZoomFor(10), 10); T.eq(P.lookupZoomFor(11), 14);
+    T.near(P.extentKm(['23.0', '26.2', '7.5', '12.0']), 455, 2, 'a desert municipality: ~455 km wide');
+    T.near(P.extentKm(['55.5', '55.94', '37.3', '37.97']), 49, 1, 'Moscow: ~49 km tall');
+    T.eq(P.extentKm(undefined), 0, 'no box');
+  });
+
+  await T.test('features: inside an outline (holes, multi-part, across 180°)', () => {
+    const square = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
+    const lake = { type: 'Polygon', coordinates: [square(0, 0, 10, 10), square(4, 4, 6, 6)] }; // with an island
+    T.assert(P.inGeometry(2, 2, lake), 'in the lake');
+    T.assert(!P.inGeometry(5, 5, lake), 'on the island in the lake (a hole) is outside');
+    T.assert(!P.inGeometry(20, 2, lake), 'beyond the shore');
+    const twoIslands = { type: 'MultiPolygon', coordinates: [[square(0, 0, 1, 1)], [square(5, 5, 6, 6)]] };
+    T.assert(P.inGeometry(5.5, 5.5, twoIslands) && !P.inGeometry(3, 3, twoIslands), 'either part of a multi-part shape, not between');
+    const wrangel = { type: 'Polygon', coordinates: [[[178, 70], [-178, 70], [-178, 72], [178, 72], [178, 70]]] };
+    T.assert(P.inGeometry(71, 179.5, wrangel) && P.inGeometry(71, -179.5, wrangel), 'a shape across the 180° meridian');
+    T.assert(!P.inGeometry(71, 0, wrangel), '...but not the far side of the world');
+    T.assert(!P.inGeometry(1, 1, { type: 'Point', coordinates: [1, 1] }) && !P.inGeometry(1, 1, null), 'points and nothing contain nothing');
+  });
+
+  await T.test('features: distance to a river line; place names with the feature', () => {
+    const river = { type: 'LineString', coordinates: [[10, 50], [10.1, 50]] };
+    T.near(P.distanceToLineM(50.001, 10.05, river), 111, 2, '~111 m north of the line');
+    T.near(P.distanceToLineM(50, 10.2, river), 7160, 60, 'past the end: distance to the end point');
+    T.eq(P.distanceToLineM(50, 10, { type: 'Polygon', coordinates: [] }), Infinity);
+    const geo = { label: 'Taymyrsky Dolgano-Nenetsky District, Krasnoyarsk Krai, Russia' };
+    T.eq(P.featureLabel({ name: 'October Revolution Island' }, geo), `October Revolution Island, ${geo.label}`);
+    T.eq(P.featureLabel({ name: 'Kara Sea' }, null), 'Kara Sea', 'open sea: just the sea');
+    T.eq(P.featureLabel({ name: 'Tikopia' }, { label: 'Tikopia, Temotu, Solomon Islands' }), 'Tikopia, Temotu, Solomon Islands', 'no repeat');
+    T.eq(P.featureLabel({ name: 'Taklamakan Desert' }, { label: 'Tazhong Town, Xinjiang, China', place: { type: 'town' } }),
+      'Tazhong Town, Xinjiang, China', 'a town keeps its own name');
+    T.eq(P.featureLabel({ name: 'Sahara', rough: true }, geo), geo.label, 'a rough match stays out of the name');
+    T.eq(P.featureLabel({ name: 'Pigeon Island', apart: true }, { label: 'Charles Brook, Newfoundland and Labrador, Canada', place: { type: 'hamlet' } }),
+      'Pigeon Island, Charles Brook, Newfoundland and Labrador, Canada', 'an islet filed under a mainland village leads');
+  });
+
+  await T.test('Wikidata area in any unit -> km²', () => {
+    const area = (amount, unit) => P.entityFacts({ claims: { P2046: [{ rank: 'normal', mainsnak: { datavalue: { value: { amount, unit: `http://www.wikidata.org/entity/${unit}` } } } }] } }).areaKm2;
+    T.eq(area('+14204', 'Q712226'), 14204, 'km²');
+    T.near(area('+2500000', 'Q25343'), 2.5, 1e-9, 'm²');
+    T.near(area('+300', 'Q35852'), 3, 1e-9, 'hectares');
+    T.near(area('+10', 'Q232291'), 25.89988, 1e-6, 'square miles');
+    T.eq(area('+5', 'Q11573'), undefined, 'not an area unit');
   });
 
   await T.test('radio: only https, non-HLS, natively playable stations', () => {

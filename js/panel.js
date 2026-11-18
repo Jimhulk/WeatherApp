@@ -139,6 +139,13 @@ export function render() {
   `;
 }
 
+// Update just the place name (it can sharpen after the panel is drawn, once
+// the feature at the spot is known), keeping scroll position and focus.
+export function renderPlaceName() {
+  const h = content.querySelector('.place h2');
+  if (h && app.state) h.textContent = app.state.place || 'Unnamed location';
+}
+
 // Highlight the card of the day open in the hourly view.
 export function syncSelectedCard() {
   content.querySelectorAll('.day.selectable').forEach((el) => {
