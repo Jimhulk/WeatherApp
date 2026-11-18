@@ -86,6 +86,7 @@ function mapTags(j) {
     qid: /^Q\d+$/.test(j.extratags?.wikidata || '') ? j.extratags.wikidata : null,
     wikiLang: tag ? tag[1] : null,
     wikiTitle: tag ? tag[2] : null,
+    type: j.type, // 'island', 'islet', 'lake', 'glacier', ...
     water: false,
     source: 'map', // map tags can be wrong: the article gets a plausibility check
   };
@@ -157,6 +158,7 @@ async function seaArea(lat, lon, signal) {
     name: e?.labels?.en?.value || sea.name,
     qid: qid || null,
     partOf: (e?.claims?.P361 || []).map((c) => c.mainsnak?.datavalue?.value?.id).filter(Boolean),
+    type: /ocean/i.test(sea.name) ? 'ocean' : 'sea',
     water: true,
     source: 'sea',
   };
@@ -176,7 +178,8 @@ const WATER_CLASSES = { Q23397: 'lake', Q165: 'sea', Q1322134: 'gulf', Q39594: '
 const ICE_CLASSES = ['Q12599', 'Q35666']; // ice sheet, glacier: like water, the surface itself
 const ISLAND_CLASSES = ['Q23442', 'Q207524', 'Q42523']; // island, islet, atoll
 const ARCHIPELAGO = 'Q33837';
-const ALL_CLASSES = [ROUGH_OK, OUTLINE_ONLY, WATER_CLASSES].flatMap(Object.keys);
+const CLASS_NAMES = Object.assign({}, ROUGH_OK, OUTLINE_ONLY, WATER_CLASSES);
+const ALL_CLASSES = Object.keys(CLASS_NAMES);
 // Without an outline, a feature counts when the click lies well inside the
 // circle of its area around its centre point.
 const ROUGH_REACH = 0.6;
@@ -186,9 +189,9 @@ const OUTLINES_CHECKED = 10;
 // (the Sahara's centre point is ~1,000 km from much of the Sahara).
 const NEAR_KM = 100, WIDE_KM = 1500;
 
-// Returns { feature, islandsNear }: the most specific feature containing the
-// click (or null), and whether Wikidata knows of islands within NEAR_KM; where
-// it doesn't, there's no point asking the map for small islands.
+// Returns { found, islandsNear }: every feature containing the click, smallest
+// (most specific) first, and whether Wikidata knows of islands within NEAR_KM;
+// where it doesn't, there's no point asking the map for small islands.
 async function wikidataFeature(lat, lon, elevation, signal) {
   const classes = ALL_CLASSES.map((q) => `P31=${q}`).join('|');
   const [near, wide] = await Promise.all([
@@ -218,6 +221,7 @@ async function wikidataFeature(lat, lon, elevation, signal) {
       ice: types.some((t) => ICE_CLASSES.includes(t)),
       island: types.some((t) => ISLAND_CLASSES.includes(t)),
       roughOk: types.some((t) => t in ROUGH_OK),
+      type: types.map((t) => CLASS_NAMES[t]).find(Boolean),
     });
   }
   // Smallest first: the most specific feature that contains the click wins
@@ -227,28 +231,28 @@ async function wikidataFeature(lat, lon, elevation, signal) {
   const outlines = new Map((await nominatimOutlines(toCheck.map((c) => `R${c.osm}`), signal))
     .map((o) => [String(o.osm_id), o.geojson]));
 
+  const found = [];
   for (const c of candidates) {
     const outline = c.osm && outlines.get(c.osm);
-    const found = outline
+    const holds = outline
       ? inGeometry(lat, lon, outline)
       // No outline on the map: compact land shapes only, never at sea level
       // (sea-level clicks next to an island are usually in the water).
       : c.roughOk && !c.water && elevation !== 0 && c.distKm <= ROUGH_REACH * c.radiusKm;
-    if (found) {
-      const labels = c.e.labels || {};
-      const feature = {
-        name: (labels.en || labels.mul || Object.values(labels)[0])?.value || c.e.id,
-        qid: c.e.id,
-        water: c.water,
-        ice: c.ice,
-        island: c.island,
-        rough: !outline,
-        source: 'wikidata',
-      };
-      return { feature, islandsNear };
-    }
+    if (!holds) continue;
+    const labels = c.e.labels || {};
+    found.push({
+      name: (labels.en || labels.mul || Object.values(labels)[0])?.value || c.e.id,
+      qid: c.e.id,
+      type: c.type,
+      water: c.water,
+      ice: c.ice,
+      island: c.island,
+      rough: !outline,
+      source: 'wikidata',
+    });
   }
-  return { feature: null, islandsNear };
+  return { found, islandsNear };
 }
 
 // ---------- Putting it together ----------
@@ -263,10 +267,13 @@ const ANTARCTIC_LAT = -60;
 
 // The feature at the spot, or null. `elevation` (metres, from the weather
 // data) is exactly 0 over the sea, which is how open water is told apart.
+// Its `around` lists the other features that contain the spot, smallest first
+// (the archipelago around an island, the desert around a district...).
 export async function fetchFeature(lat, lon, geo, elevation, signal) {
   const natural = await naturalFeature(lat, lon, geo, signal).catch(nullUnlessAborted);
-  if (natural) return natural;
   if (geo?.inSettlement) {
+    // In a town only water counts (naturalFeature), and nothing is listed around it.
+    if (natural) return natural;
     // The map files an uninhabited islet under the nearest village's point
     // ("Pigeon Island" -> Charles Brook, on the mainland). Zoomed in, the islet
     // is what's there, unless the village is on it (city first). A click filed
@@ -275,30 +282,37 @@ export async function fetchFeature(lat, lon, geo, elevation, signal) {
     const islet = await mapIsland(lat, lon, signal, { skipIfHolds: geo.at }).catch(nullUnlessAborted);
     return islet && { ...islet, apart: true }; // not part of the village the address names
   }
+  let main = natural;
   // At sea level: an island (a small one can sit at "elevation 0" in the
-  // coarse elevation data), else the sea; both looked up at once.
+  // coarse elevation data), else the sea; both looked up at once. Open sea
+  // needs nothing more: no feature contains a sea.
   const atSeaLevel = !geo || elevation === 0;
-  if (atSeaLevel) {
+  if (!main && atSeaLevel) {
     const seaLookup = seaArea(lat, lon, signal).catch(nullUnlessAborted);
-    const island = await mapIsland(lat, lon, signal, { isletsNearIslandsOnly: true }).catch(nullUnlessAborted);
-    if (island) return island;
+    main = await mapIsland(lat, lon, signal, { isletsNearIslandsOnly: true }).catch(nullUnlessAborted);
     const sea = await seaLookup;
-    if (sea) return sea;
+    if (!main && sea) return sea;
   }
-  // On land, Wikidata first: it needs no map-service searches. The map's own
-  // islands only where Wikidata didn't place the click on an island exactly
-  // but knows of islands nearby (it lacks many small ones: Slityy, Pigeon Island).
+  // Wikidata: every feature containing the spot. It needs no map-service
+  // searches, so it runs first on land; the map's own islands only where
+  // Wikidata didn't place the click on an island exactly but knows of islands
+  // nearby (it lacks many small ones: Slityy, Pigeon Island).
   const wd = await wikidataFeature(lat, lon, elevation, signal).catch(nullUnlessAborted);
-  const best = wd?.feature;
-  if (best?.island && !best.rough) return best;
-  if (!atSeaLevel && wd?.islandsNear) {
-    const island = await mapIsland(lat, lon, signal).catch(nullUnlessAborted);
-    if (island) return island;
+  const found = wd?.found || [];
+  if (!main) {
+    const best = found[0];
+    if (!(best?.island && !best.rough) && !atSeaLevel && wd?.islandsNear) {
+      main = await mapIsland(lat, lon, signal).catch(nullUnlessAborted);
+    }
+    main ||= best;
   }
-  if (best) return best;
   // The map has no address or outline for most of Antarctica.
-  if (lat < ANTARCTIC_LAT && elevation !== 0) return { name: 'Antarctica', qid: 'Q51', water: false, ice: true, source: 'antarctica' };
-  return null;
+  if (!main && lat < ANTARCTIC_LAT && elevation !== 0) {
+    main = { name: 'Antarctica', qid: 'Q51', type: 'continent', water: false, ice: true, source: 'antarctica' };
+  }
+  if (!main) return null;
+  const around = found.filter((f) => f.qid !== main.qid && f.name !== main.name);
+  return around.length ? { ...main, around } : main;
 }
 
 // The panel's place name with the feature in front ("October Revolution

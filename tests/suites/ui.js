@@ -86,6 +86,40 @@ T.suite(async (T) => {
     return title;
   });
 
+  await T.test('About: district tag and "also in this area" rows (escaped, approximate marked)', async () => {
+    // A prepared answer for the loaded spot, so the layout is checked without live data.
+    const s = A.state;
+    const key = `${s.lat.toFixed(4)},${s.lon.toFixed(4)},${s.geo?.zoom}`;
+    const article = (title) => ({ lang: 'en', title });
+    A.aboutCache.set(key, Promise.resolve({
+      title: 'October Revolution Island', url: 'https://en.wikipedia.org/wiki/October_Revolution_Island', lang: 'en',
+      kind: 'feature', paragraphs: ['An island.'], photo: null, facts: { areaKm2: 14204 },
+      context: { name: 'Taymyrsky District', article: article('Taymyrsky Dolgano-Nenetsky District') },
+      also: [
+        { name: 'Severnaya Zemlya', type: 'archipelago', rough: false, article: article('Severnaya Zemlya') },
+        { name: 'Russian Arctic <National> Park', type: 'national_park', rough: false, article: { lang: 'ru', title: 'Русская Арктика' } },
+        { name: 'Sahara', type: 'desert', rough: true, article: article('Sahara') },
+      ],
+    }));
+    try {
+      A.openAbout();
+      await T.waitFor(() => D().querySelector('#about .about-also'), 5000);
+      const rows = [...D().querySelectorAll('#about .about-also-item')];
+      T.eq(rows.length, 3, 'one row per entry');
+      T.eq(rows[1].querySelector('.about-also-name').textContent, 'Russian Arctic <National> Park', 'names are shown as text, not HTML');
+      T.eq(rows[1].querySelector('.about-also-type').textContent, 'national park', 'types read as words');
+      T.assert(/in Russian/.test(rows[1].textContent), 'a non-English article says so');
+      T.eq(rows[2].querySelector('.about-also-type').textContent, 'desert · approximately', 'approximate entries are marked');
+      T.eq(rows[0].getAttribute('href'), 'https://en.wikipedia.org/wiki/Severnaya_Zemlya', 'rows link to their article');
+      T.assert(rows.every((r) => r.target === '_blank'), 'links open in a new tab');
+      T.assert(/In Taymyrsky District/.test(T.text('#about .about-tags')), 'district tag');
+      T.assert(/Area\s*14,204 km²/.test(T.text('#about .about-facts')), 'area fact');
+    } finally {
+      A.closeAbout();
+      A.aboutCache.delete(key);
+    }
+  });
+
   await T.test('map clicks load a place; zoomed in resolves to village level', async () => {
     const L = T.win.L;
     A.map.setView([37.51, 22.57], 7);

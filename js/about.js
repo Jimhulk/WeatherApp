@@ -67,19 +67,24 @@ function readAbout(article) {
   return ` · <a href="${escapeHtml(wikiHref(article))}" target="_blank" rel="noopener">read about it${inLanguage(article)}</a>`;
 }
 
-// The other thing at this spot (e.g. the Sahara around a district), as a card
-// that stands out from the small tags: the whole card links to its article.
+// What else is at this spot (the archipelago around an island, the desert
+// around a district...), as a card that stands out from the small tags; each
+// row links to its article.
 function alsoCard(also) {
-  const inner = `
-    <span class="about-also-icon" aria-hidden="true">🧭</span>
-    <span class="about-also-text">
-      <span class="about-also-label">Also here</span>
-      <strong>${escapeHtml(also.name)}</strong>${also.rough ? ' <span class="muted">(approximately)</span>' : ''}
-    </span>
-    ${also.article ? `<span class="about-also-go">Read about it${inLanguage(also.article)} →</span>` : ''}`;
-  return also.article
-    ? `<a class="about-also" href="${escapeHtml(wikiHref(also.article))}" target="_blank" rel="noopener">${inner}</a>`
-    : `<div class="about-also">${inner}</div>`;
+  const rows = also.map((a) => {
+    const what = [a.type && a.type.replace(/_/g, ' '), a.rough && 'approximately'].filter(Boolean).join(' · ');
+    return `
+      <a class="about-also-item" href="${escapeHtml(wikiHref(a.article))}" target="_blank" rel="noopener">
+        <strong class="about-also-name">${escapeHtml(a.name)}</strong>
+        ${what ? `<span class="about-also-type">${escapeHtml(what)}</span>` : ''}
+        <span class="about-also-go">Read about it${inLanguage(a.article)} →</span>
+      </a>`;
+  }).join('');
+  return `
+    <div class="about-also">
+      <div class="about-also-label"><span class="about-also-icon" aria-hidden="true">🧭</span>Also in this area</div>
+      ${rows}
+    </div>`;
 }
 
 // 14204 -> "14,204 km²"; small areas keep a decimal ("3.2 km²").
@@ -112,7 +117,7 @@ function renderAbout() {
   if (r.kind === 'region') tags.push(`🗺️ Nothing more specific found · showing the ${r.regionType === 'country' ? 'country' : 'region'}`);
   if (r.kind === 'city' && r.subName) tags.push(`📍 You clicked in ${escapeHtml(r.subName)}${readAbout(r.sub)}`);
   if (r.kind === 'feature' && r.rough) tags.push('≈ Approximate · matched by its size, the map has no outline for it');
-  if (r.also?.context) tags.push(`📍 ${r.near ? 'Near' : 'In'} ${escapeHtml(r.also.name)}${readAbout(r.also.article)}`);
+  if (r.context) tags.push(`📍 ${r.near ? 'Near' : 'In'} ${escapeHtml(r.context.name)}${readAbout(r.context.article)}`);
   if (r.lang !== 'en') tags.push(`🌐 Only available in ${escapeHtml(languageName(r.lang))}`);
 
   const f = r.facts;
@@ -152,7 +157,7 @@ function renderAbout() {
       ${tags.length ? `<div class="about-tags">${tags.map((t) => `<span class="badge">${t}</span>`).join('')}</div>` : ''}
       <h2 id="about-title" lang="${escapeHtml(r.lang)}">${escapeHtml(r.title)}</h2>
       ${where ? `<div class="coords">${escapeHtml(where)}</div>` : ''}
-      ${r.also && !r.also.context ? alsoCard(r.also) : ''}
+      ${r.also.length ? alsoCard(r.also) : ''}
       <div class="about-text" lang="${escapeHtml(r.lang)}">${paras.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}</div>
       ${factTiles.length ? `<div class="stats about-facts">${factTiles.join('')}</div>` : ''}
       <div class="about-footer">

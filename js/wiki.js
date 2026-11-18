@@ -55,6 +55,21 @@ export async function wikidataEntities(qids, signal) {
   return out;
 }
 
+// The article for each of many items ({ qid: { lang, title } }): English,
+// else the country's language; items without either are left out.
+async function articlesFor(qids, cc) {
+  const out = {};
+  for (let i = 0; i < qids.length; i += 50) {
+    const j = await wikidataApi({ action: 'wbgetentities', ids: qids.slice(i, i + 50).join('|'), props: 'sitelinks' });
+    for (const [qid, e] of Object.entries(j.entities || {})) {
+      const links = e.sitelinks || {};
+      const lang = ['en', ...localLangs(null, cc)].find((l) => links[`${l.replace(/-/g, '_')}wiki`]);
+      if (lang) out[qid] = { lang, title: links[`${lang.replace(/-/g, '_')}wiki`].title };
+    }
+  }
+  return out;
+}
+
 // Item ids matching a Wikidata search, e.g. "haswbstatement:P31=Q23442 nearcoord:100km,79.4,97".
 export async function wikidataSearch(query, limit, signal) {
   const j = await wikidataApi({ action: 'query', list: 'search', srsearch: query, srlimit: String(limit), srprop: '', srnamespace: '0' }, signal);
@@ -268,8 +283,8 @@ const sameArticle = (a, b) => !!(a && b && a.lang === b.lang && a.title === b.ti
 //    Desert), and a roughly matched feature never pushes out a known place
 //  - otherwise the smaller area is the more specific answer (a desert doesn't
 //    push out the district inside it, an island does push out its district)
-// Returns { pick } when that decides it, { also } when the usual steps should
-// pick and the feature becomes the "also here" link, or null (no article).
+// Returns { pick } when that decides it, { lost } (the feature, to list under
+// "also in this area") when the usual steps should pick, or null (no article).
 const AT_SPOT_M = 1000;
 async function featureChoice(lat, lon, geo, feature, nearbyHits, ownArticle) {
   const place = geo?.place && !geo.place.coarse ? geo.place : null;
@@ -286,21 +301,21 @@ async function featureChoice(lat, lon, geo, feature, nearbyHits, ownArticle) {
     art = await articleForPlace({ ...tags, qid, wikiLang: null, wikiTitle: null }, geo?.cc, lat, lon);
   }
   if (!art) return null;
-  const also = { name: feature.name, article: art, rough: !!feature.rough };
+  const lost = { name: feature.name, type: feature.type, article: art, rough: !!feature.rough };
   // Water and ice are the surface itself: nothing else is "there" (an empty
   // municipality on the Greenland ice sheet is still the ice sheet).
   const surface = feature.water || feature.ice;
   if (!feature.water) {
     const spot = bestNearby((await nearbyHits()).filter((h) => h.dist <= AT_SPOT_M && !(Number.parseFloat(h.dim) > 50000)));
-    if (spot && !sameArticle(spot, art)) return { pick: { lang: spot.lang, title: spot.title, kind: 'nearby', dist: spot.dist, also } };
-    if ((SETTLEMENT_KEYS.includes(place?.type) && !feature.apart) || feature.rough) return { also };
+    if (spot && !sameArticle(spot, art)) return { pick: { lang: spot.lang, title: spot.title, kind: 'nearby', dist: spot.dist }, lost };
+    if ((SETTLEMENT_KEYS.includes(place?.type) && !feature.apart) || feature.rough) return { lost };
   }
   const own = place ? await ownArticle() : null;
   if (sameArticle(own, art)) return null; // one and the same: the usual steps show it
   if (own && !surface) {
     const ownArea = entityFacts(own.entity).areaKm2;
     const featureArea = entityFacts(art.entity).areaKm2;
-    if (ownArea && featureArea && ownArea < featureArea) return { also };
+    if (ownArea && featureArea && ownArea < featureArea) return { lost };
   }
   const ownName = place?.name || geo?.subName;
   return {
@@ -309,7 +324,7 @@ async function featureChoice(lat, lon, geo, feature, nearbyHits, ownArticle) {
       kind: 'feature',
       water: !!feature.water,
       near: !!(feature.water || feature.apart), // "Near Charles Brook", not "In"
-      also: ownName ? { name: ownName, article: own, context: true } : null,
+      context: ownName ? { name: ownName, article: own } : null, // the district it lies in
     },
   };
 }
@@ -340,11 +355,35 @@ async function chooseArticle(lat, lon, geo, feature) {
   const ownArticle = () => (own ||= articleForPlace(geo.place, cc, lat, lon));
 
   const f = feature ? await featureChoice(lat, lon, geo, feature, nearbyHits, ownArticle) : null;
-  if (f?.pick) return f.pick;
-  const pick = await addressArticle(lat, lon, geo, { langs, nearbyHits, ownArticle });
-  if (!f?.also) return pick;
-  if (!pick) return { ...f.also.article, kind: 'feature', rough: f.also.rough, water: !!feature.water };
-  return sameArticle(pick, f.also.article) ? pick : { ...pick, also: f.also };
+  let pick = f?.pick || await addressArticle(lat, lon, geo, { langs, nearbyHits, ownArticle });
+  let lost = f?.lost;
+  if (!pick && lost) { // nothing else here: the feature after all
+    pick = { ...lost.article, kind: 'feature', rough: lost.rough, water: !!feature.water };
+    lost = null;
+  }
+  if (!pick) return null;
+  // "Also in this area": the feature that didn't win, then the bigger ones
+  // around the spot. Their articles are supplementary: if that lookup fails,
+  // the card simply shows fewer.
+  const around = feature?.around || [];
+  const links = around.length ? await articlesFor(around.map((a) => a.qid), cc).catch(() => ({})) : {};
+  const aroundEntries = around.filter((a) => links[a.qid]).map((a) => ({ name: a.name, type: a.type, rough: a.rough, article: links[a.qid] }));
+  return { ...pick, also: alsoList(pick, lost, aroundEntries, geo) };
+}
+
+// At most ALSO_MAX entries: none repeating the main article, the district tag
+// or each other, and no surrounding feature the title or heading already names
+// ("Greenland" under the Greenland ice sheet). Rough matches go last.
+const ALSO_MAX = 4;
+export function alsoList(pick, lost, around, geo) {
+  const named = normName(`${pick.title} ${geo?.label || ''}`);
+  const entries = [lost, ...around.filter((a) => !named.includes(normName(a.name)))].filter(Boolean);
+  const out = [];
+  for (const e of [...entries.filter((x) => !x.rough), ...entries.filter((x) => x.rough)]) {
+    const repeats = [pick, pick.context?.article, pick.sub, ...out.map((o) => o.article)].some((a) => sameArticle(a, e.article));
+    if (!repeats && out.length < ALSO_MAX) out.push(e);
+  }
+  return out;
 }
 
 // The article for the address:
@@ -491,14 +530,16 @@ export async function fetchAbout(lat, lon, geo, feature = null) {
     rough: pick.rough,     // the feature was matched by its size, not an outline
     water: pick.water,
     near: pick.near,
-    // The other answer for the spot: the district a feature lies in
-    // ({ context: true }), or the feature at a place that won on size.
-    also: pick.also ? {
-      name: pick.also.name,
-      article: pick.also.article ? { lang: pick.also.article.lang, title: pick.also.article.title } : null,
-      rough: !!pick.also.rough,
-      context: !!pick.also.context,
+    // The district a feature lies in ("In Taymyrsky District")...
+    context: pick.context ? {
+      name: pick.context.name,
+      article: pick.context.article ? { lang: pick.context.article.lang, title: pick.context.article.title } : null,
     } : null,
+    // ...and what else is at the spot: the archipelago around an island, the
+    // desert around a district, ... (smallest first)
+    also: (pick.also || []).map((a) => ({
+      name: a.name, type: a.type || null, rough: !!a.rough, article: { lang: a.article.lang, title: a.article.title },
+    })),
     // Plain-text extracts leave empty brackets where pronunciation guides were
     // ("Tashkent ( ), also spelled…"); drop those.
     paragraphs: page.extract.split('\n')

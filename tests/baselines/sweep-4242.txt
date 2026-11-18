@@ -30,7 +30,7 @@
 #29 (-7.624,94.338) z14 | Indian Ocean | about: Indian Ocean | radio: none
 #30 (37.027,40.904) z10 | Amouda Subdistrict, Al-Hasaka Governorate, Syria | about: Amuda Subdistrict | radio: nearby
 #31 (44.116,-72.683) z14 | Northfield, Vermont, United States | about: Northfield, Vermont | radio: nearby
-#32 (38.681,-114.598) z14 | Lake Valley, White Pine County, Nevada, United States | about: White Pine County, Nevada | radio: region
+#32 (38.681,-114.598) z14 | Lake Valley, White Pine County, Nevada, United States | about: White Pine County, Nevada [🧭 Also here: Great Basin Desert (approximately) · read about it] | radio: region
 #33 (9.621,-94.173) z14 | North Pacific Ocean | about: Pacific Ocean | radio: none
 #34 (-11.078,-75.081) z10 | Perené, Junín, Peru | about: Perené District | radio: region
 #35 (49.804,69.908) z10 | Nura District, Karaganda Region, Kazakhstan | about: Nura District | radio: region
@@ -59,7 +59,7 @@
 #58 (0.348,-98.145) z14 | North Pacific Ocean | about: Pacific Ocean | radio: none
 #59 (21.617,-65.283) z10 | North Atlantic Ocean | about: Atlantic Ocean | radio: none
 #60 (-42.887,-77.067) z10 | South Pacific Ocean | about: Pacific Ocean | radio: none
-#61 (20.076,11.003) z10 | Ténéré, Iferouane, Niger | about: Ténéré [📍 In Iferouane · read about it] | radio: country
+#61 (20.076,11.003) z10 | Ténéré, Iferouane, Niger | about: Ténéré [📍 In Iferouane · read about it | 🧭 Also here: Sahara (approximately) · read about it] | radio: country
 #62 (62.604,124.737) z14 | Маганинский наслег, Sakha Republic, Russia | about: Маганинский наслег [🌐 Only available in Russian] | radio: country
 #63 (-25.728,115.016) z14 | Gascoyne River, Western Australia, Australia | about: Western Australia [🗺️ Nothing more specific found · showing the region] | radio: region
 #64 (38.473,-113.064) z14 | Escalante Desert, Beaver County, Utah, United States | about: Escalante Desert [📍 In Beaver County · read about it] | radio: region

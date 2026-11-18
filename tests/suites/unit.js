@@ -176,6 +176,22 @@ T.suite(async (T) => {
       'Pigeon Island, Charles Brook, Newfoundland and Labrador, Canada', 'an islet filed under a mainland village leads');
   });
 
+  await T.test('"also in this area": no repeats, nothing the heading names, approximate last, at most 4', () => {
+    const art = (title) => ({ lang: 'en', title });
+    const entry = (name, rough = false) => ({ name, type: 'island', rough, article: art(name) });
+    const pick = { lang: 'en', title: 'Hooker Island', context: { name: 'Primorsky District', article: art('Primorsky District') } };
+    const geo = { label: 'Hooker Island, Primorsky District, Arkhangelsk Oblast, Russia' };
+    const list = (lost, around) => P.alsoList(pick, lost, around, geo).map((e) => e.name);
+    T.eq(JSON.stringify(list(null, [entry('Sahara', true), entry('Franz Josef Land'), entry('Russian Arctic National Park')])),
+      JSON.stringify(['Franz Josef Land', 'Russian Arctic National Park', 'Sahara']), 'approximate entries go last');
+    T.eq(JSON.stringify(list(null, [entry('Hooker Island'), entry('Primorsky District'), entry('Arkhangelsk Oblast'), entry('Franz Josef Land')])),
+      JSON.stringify(['Franz Josef Land']), 'the main article, the district tag and names in the heading are left out');
+    T.eq(JSON.stringify(list(entry('Rub‘ al Khali'), [entry('Franz Josef Land'), entry('Franz Josef Land')])),
+      JSON.stringify(['Rub‘ al Khali', 'Franz Josef Land']), 'the feature that lost comes first; duplicates once');
+    T.eq(list(null, ['A', 'B', 'C', 'D', 'E'].map((n) => entry(`Isle ${n}`))).length, 4, 'capped at 4');
+    T.eq(list(null, []).length, 0, 'nothing around: empty');
+  });
+
   await T.test('Wikidata area in any unit -> km²', () => {
     const area = (amount, unit) => P.entityFacts({ claims: { P2046: [{ rank: 'normal', mainsnak: { datavalue: { value: { amount, unit: `http://www.wikidata.org/entity/${unit}` } } } }] } }).areaKm2;
     T.eq(area('+14204', 'Q712226'), 14204, 'km²');

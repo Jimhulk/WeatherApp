@@ -10,7 +10,7 @@ import { weatherInfo } from './weather-codes.js';
 import { fetchWeather } from './weather-api.js';
 import { fetchAirQuality, aqiBand, pollenLevel, airSeries, dailyWorstAqi } from './air.js';
 import { fetchPlace, placeTags, lookupZoomFor, extentKm } from './geocode.js';
-import { fetchAbout, bestClaim, entityFacts } from './wiki.js';
+import { fetchAbout, bestClaim, entityFacts, alsoList } from './wiki.js';
 import { map, onMapClick } from './map.js';
 import { nightPolygon, setNight, setRadar, radar, radarBar } from './layers.js';
 import { fetchFeature, featureLabel, inGeometry, distanceToLineM } from './features.js';
@@ -120,7 +120,7 @@ window.WorldWeatherTest = {
   loadLocation, render, openDay, closeDay, renderDetail, openAbout, closeAbout,
   fetchPlace, fetchFeature, fetchAbout, findStations, listenHere, setNight, setRadar, nightPolygon,
   pure: {
-    inGeometry, distanceToLineM, featureLabel, extentKm,
+    inGeometry, distanceToLineM, featureLabel, extentKm, alsoList,
     weatherInfo, conv, unit, fmt, missing, round1, round2, compass, escapeHtml, hourOf, timeOf,
     sunInfo, parseDate, aqiBand, pollenLevel, airSeries, dailyWorstAqi, dailyMeans, rangeText,
     argMax, argMin, sum, avg, normName, coreName, distanceM, bestClaim, entityFacts, placeTags,

@@ -6,9 +6,10 @@
 T.suite(async (T) => {
   const A = T.app;
   const cases = [
-    // [name, lat, lon, lookup zoom, { feature, water, label, title, also, kind }]
+    // [name, lat, lon, lookup zoom, { feature, water, label, title, context, also, kind }]
+    // context: the district tag ("In Taymyrsky District"); also: any "also in this area" entry
     ['Arctic island shown as its district on the map', 79.4, 97.0, 10,
-      { feature: /^October Revolution Island$/, water: false, label: /^October Revolution Island, .*Russia$/, title: /^October Revolution Island$/, also: /Taymyr/ }],
+      { feature: /^October Revolution Island$/, water: false, label: /^October Revolution Island, .*Russia$/, title: /^October Revolution Island$/, context: /Taymyr/ }],
     ['the second big island next to it', 78.8, 102.5, 10, { feature: /^Bolshevik Island$/, title: /^Bolshevik Island$/ }],
     // Small islands the map has but Wikidata doesn't (or without a recorded area).
     ['Pigeon Island, Newfoundland (no Wikidata entry)', 49.3549, -55.309, 14, { feature: /^Pigeon Island$/, label: /^Pigeon Island, / }],
@@ -30,7 +31,7 @@ T.suite(async (T) => {
     ['sea inside a coastal municipality: named in the heading too', 61.876, 20.931, 14,
       { feature: /^Gulf of Bothnia$/, label: /^Gulf of Bothnia, Merikarvia/, title: /^Gulf of Bothnia$/ }],
     ['Greenland ice sheet', 75, -40, 10, { feature: /Greenland ice sheet/i, water: false, title: /Greenland ice sheet/i }],
-    ['ice sheet inside a municipality: the ice wins', 65.541, -42.37, 10, { feature: /Greenland ice sheet/i, title: /Greenland ice sheet/i, also: /Sermersooq/ }],
+    ['ice sheet inside a municipality: the ice wins', 65.541, -42.37, 10, { feature: /Greenland ice sheet/i, title: /Greenland ice sheet/i, context: /Sermersooq/ }],
     ['middle of the Sahara', 23, 10, 10, { feature: /^Sahara$/, either: /^Sahara$/ }],
     ['interior of Antarctica (no address, no outline)', -83.382, 114.812, 10, { feature: /^Antarctica$/, label: /^Antarctica$/, title: /^Antarctica$/ }],
     ['Everest summit: the mountain, not the park around it', 27.988, 86.925, 14, { title: /^Mount Everest$/ }],
@@ -48,7 +49,7 @@ T.suite(async (T) => {
       const { geo, feature, place } = A.state;
       const r = await A.fetchAbout(lat, lon, geo, feature);
       const f = feature ? `${feature.name} [${feature.source}${feature.water ? ', water' : ''}${feature.rough ? ', rough' : ''}]` : '-';
-      const got = r ? `${r.title} [${r.kind}${r.also ? `, also ${r.also.name}${r.also.article ? '' : ' (no article)'}` : ''}]` : '(nothing)';
+      const got = r ? `${r.title} [${r.kind}${r.context ? `, in ${r.context.name}` : ''}${r.also.length ? `, also: ${r.also.map((a) => `${a.name}${a.type ? ` (${a.type})` : ''}`).join('; ')}` : ''}]` : '(nothing)';
       const detail = `${place || '(unnamed)'} | feature ${f} | about ${got}`;
       const shown = T.text('#content .place h2');
       T.eq(shown, place || 'Unnamed location', 'panel heading');
@@ -57,8 +58,9 @@ T.suite(async (T) => {
       if ('water' in expect) T.assert(feature && feature.water === expect.water, `water=${expect.water} expected (${detail})`);
       if (expect.label) T.assert(expect.label.test(place || ''), detail);
       if (expect.title) T.assert(r && expect.title.test(r.title), detail);
-      if (expect.also) T.assert(r?.also && expect.also.test(r.also.name), detail);
-      if (expect.either) T.assert(r && (expect.either.test(r.title) || expect.either.test(r.also?.name || '')), detail);
+      if (expect.context) T.assert(r?.context && expect.context.test(r.context.name), detail);
+      if (expect.also) T.assert(r?.also.some((a) => expect.also.test(a.name)), detail);
+      if (expect.either) T.assert(r && (expect.either.test(r.title) || r.also.some((a) => expect.either.test(a.name))), detail);
       if (r) T.assert(r.paragraphs.length, 'article text missing');
       return detail;
     });
