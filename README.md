@@ -6,6 +6,8 @@ Press **About this place** to open a postcard-style card for the spot you picked
 
 The app also works out what is physically at the spot (an island, lake, sea, glacier, desert or national park), even when the address doesn't say: a click on an Arctic island that the map only knows as "Taymyrsky District" shows **October Revolution Island**, and open sea shows the sea or ocean. The panel's place name sharpens a moment after the weather appears. The About card names the district the feature lies in ("In Taymyrsky District · read about it") and lists what else contains the spot under **Also in this area**, smallest first (the Severnaya Zemlya archipelago around the island, the Sahara around a desert district, a national park), each with a link to its article. Towns and villages still come first, lakes and seas win even inside a town's boundary, and an article right at the click (a summit, a research station) beats the area around it. Features are matched by their outline on the map; a few with no outline (the Sahara) are matched roughly by their size and are only ever listed under "Also in this area", marked as approximate.
 
+Press **🎲 Surprise me** (top left of the map) to fly to a random real place that has a Wikipedia article: a village, island, volcano, glacier, lake, waterfall, ancient site, cave, lighthouse… anywhere on Earth. The panel says what it is ("🎲 Surprise: Mount Akutan · a random mountain"), and **About this place** opens on its article. If Wikipedia can't be reached, it picks one of a dozen well-known places instead.
+
 Press **Listen to local radio** to hear live radio from around the spot you picked (within 50 km, else 250 km, else the country's most popular stations). The player docks at the bottom of the panel and keeps playing while you explore the map; it has play/pause, next station, volume and a station list. Only encrypted https streams are used, and a station that won't play is skipped automatically.
 
 Three map buttons sit in the top-right corner: **Day / night** shades the half of the Earth where it is currently night (calculated from the sun's position, on by default); **Rain radar** shows the last two hours of radar in 10-minute steps, with a play button (radar only exists where countries operate weather radars, and its detail stops at regional zoom; closer in, it is enlarged); and **Satellite** swaps the street map for satellite imagery with place names on top. Satellite close-ups go furthest in cities; over ice sheets, open ocean and remote land the sharpest available picture is shown enlarged rather than Esri's grey "not available" tile.
@@ -34,6 +36,7 @@ js/
   map.js            the map and the clicked-spot marker
   layers.js         day/night shading and rain radar, with the map's buttons
   satellite.js      satellite imagery and place-name labels (Esri)
+  surprise.js       "Surprise me": a random place with a Wikipedia article
   panel.js          side panel: current weather, air quality, 7-day forecast
   detail.js         hourly view of one day: highlights, charts, table
   about.js          "About this place" pop-up
@@ -62,7 +65,7 @@ tests/              automated tests (see below)
 | `… --all` | everything | ~10 min |
 | `… unit places` | only the named groups | |
 
-The browser tests drive the real app in a headless Edge or Chrome (the phone suite at 390 × 844 px) (auto-detected; set `WW_BROWSER` or `--browser` otherwise), with a temporary server and a throwaway browser profile that are removed afterwards. The sweep compares its results with `tests/baselines/sweep-4242.txt` and lists any differences. Live data (Wikipedia, OpenStreetMap, radio stations) changes over time, so review differences and save a new baseline with `--update-baseline` when they're expected.
+The browser tests drive the real app in a headless Edge or Chrome (the phone suite at 390 × 844 px, and with "reduced motion" on, since headless browsers barely run animations) (auto-detected; set `WW_BROWSER` or `--browser` otherwise), with a temporary server and a throwaway browser profile that are removed afterwards. The sweep compares its results with `tests/baselines/sweep-4242.txt` and lists any differences. Live data (Wikipedia, OpenStreetMap, radio stations) changes over time, so review differences and save a new baseline with `--update-baseline` when they're expected.
 
 ## Stack
 

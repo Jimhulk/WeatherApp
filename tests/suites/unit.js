@@ -211,6 +211,25 @@ T.suite(async (T) => {
     T.eq(P.ancestorCrop(1, 1, 0, 1).size, 512);
   });
 
+  await T.test('surprise me: kinds weighted as listed, sensible zooms, valid fallback places', () => {
+    const kinds = P.SURPRISE_KINDS;
+    T.eq(P.pickKind(0), kinds[0], 'the start of the range picks the first kind');
+    T.eq(P.pickKind(0.999999), kinds[kinds.length - 1], 'the end of the range picks the last kind');
+    const total = kinds.reduce((s, k) => s + k[3], 0);
+    const counts = new Map();
+    for (let i = 0; i < total * 100; i++) {
+      const k = P.pickKind(i / (total * 100));
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    for (const k of kinds) T.near(counts.get(k), k[3] * 100, 1, `${k[1]}: picked in proportion to its weight`); // ±1: rounding at the edges
+    for (const [infobox, what, zoom, weight] of kinds) {
+      T.assert(/^Infobox /.test(infobox) && what && zoom >= 5 && zoom <= 16 && weight > 0, `kind ${infobox}`);
+    }
+    for (const [title, what, lat, lon, zoom] of P.FALLBACK_PLACES) {
+      T.assert(title && what && Math.abs(lat) <= 85 && Math.abs(lon) <= 180 && zoom >= 5 && zoom <= 16, `fallback ${title}`);
+    }
+  });
+
   await T.test('radio: only https, non-HLS, natively playable stations', () => {
     const ok = { lastcheckok: 1, hls: 0, codec: 'MP3', url_resolved: 'https://example.org/stream' };
     T.assert(P.playableStation(ok), 'a normal https MP3 station is playable');

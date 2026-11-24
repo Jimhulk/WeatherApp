@@ -90,6 +90,7 @@ export function render() {
     <div class="place">
       <h2>${escapeHtml(place || 'Unnamed location')}</h2>
       <div class="coords">${coords} · local time ${timeOf(c.time)} (${escapeHtml(data.timezone_abbreviation || data.timezone)})</div>
+      ${state.surprise ? surpriseNote(state.surprise) : ''}
       <div class="place-actions">
         <button type="button" class="about-btn" id="about-btn">📖 About this place</button>
         <button type="button" class="about-btn" id="listen-btn">📻 Listen to local radio</button>
@@ -137,6 +138,13 @@ export function render() {
     <p class="hint">Select a day for its hour-by-hour breakdown.</p>
     ${days}
   `;
+}
+
+// "Surprise me" places say what they are, with a link to their article.
+function surpriseNote({ title, what }) {
+  const href = `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`;
+  return `<div class="surprise-note">🎲 Surprise: <a href="${escapeHtml(href)}" target="_blank" rel="noopener">${escapeHtml(title)}</a>
+    <span class="muted">· a random ${escapeHtml(what)}</span></div>`;
 }
 
 // Update just the place name (it can sharpen after the panel is drawn, once

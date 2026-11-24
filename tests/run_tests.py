@@ -64,7 +64,10 @@ def run_page(browser, profile, url, budget_ms):
     """Load a test page headlessly and return the JSON it publishes on <body data-results>."""
     cmd = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
            f"--user-data-dir={profile}", "--autoplay-policy=no-user-gesture-required",
-           "--window-size=1600,1000", f"--virtual-time-budget={budget_ms}", "--dump-dom", url]
+           "--window-size=1600,1000", f"--virtual-time-budget={budget_ms}",
+           # Headless browsers barely run animation frames, so animated map moves
+           # (flyTo) would stall: ask the app for its no-animation path instead.
+           "--force-prefers-reduced-motion", "--dump-dom", url]
     try:
         out = subprocess.run(cmd, capture_output=True, timeout=budget_ms / 1000 + 600).stdout.decode("utf-8", "replace")
     except subprocess.TimeoutExpired:

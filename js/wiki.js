@@ -20,10 +20,11 @@ const COUNTRY_LANG = {
   ma: 'ar', sd: 'ar', il: 'he', in: 'hi', pk: 'ur', bd: 'bn', np: 'ne', lk: 'si', et: 'am', so: 'so',
 };
 
-async function wikiApi(lang, params) {
+// `opts.timeoutMs` gives up on a hanging request (see fetchRetry).
+export async function wikiApi(lang, params, opts = {}) {
   if (!/^[a-z][a-z0-9-]*$/.test(lang)) throw new Error(`Unexpected wiki language "${lang}"`);
   const q = new URLSearchParams({ ...params, format: 'json', formatversion: '2', origin: '*' });
-  const res = await fetchRetry(`https://${lang}.wikipedia.org/w/api.php?${q}`);
+  const res = await fetchRetry(`https://${lang}.wikipedia.org/w/api.php?${q}`, opts);
   if (!res.ok) throw new Error(`Wikipedia returned ${res.status}`);
   return res.json();
 }
@@ -331,8 +332,10 @@ async function featureChoice(lat, lon, geo, feature, nearbyHits, ownArticle) {
 
 // Decide which article describes the clicked spot: the natural feature there
 // (see featureChoice), else the address's article (addressArticle). Whichever
-// doesn't win stays one click away.
-async function chooseArticle(lat, lon, geo, feature) {
+// doesn't win stays one click away. `prefer` ({ lang, title }) is an article
+// already known to be the answer ("Surprise me" sent the user to it): it comes
+// first, and what the spot itself turned out to be goes under "also".
+async function chooseArticle(lat, lon, geo, feature, prefer = null) {
   const cc = geo?.cc;
   const langs = ['en', ...localLangs(geo?.place, cc)].filter((l, i, arr) => arr.indexOf(l) === i);
 
@@ -355,8 +358,16 @@ async function chooseArticle(lat, lon, geo, feature) {
   const ownArticle = () => (own ||= articleForPlace(geo.place, cc, lat, lon));
 
   const f = feature ? await featureChoice(lat, lon, geo, feature, nearbyHits, ownArticle) : null;
-  let pick = f?.pick || await addressArticle(lat, lon, geo, { langs, nearbyHits, ownArticle });
-  let lost = f?.lost;
+  let pick, lost;
+  if (prefer) {
+    pick = { lang: prefer.lang, title: prefer.title, kind: 'place' };
+    // The feature at the spot (whether it won or not) becomes an "also" entry.
+    lost = f?.lost || (f?.pick?.kind === 'feature'
+      ? { name: feature.name, type: feature.type, article: f.pick, rough: !!feature.rough } : null);
+  } else {
+    pick = f?.pick || await addressArticle(lat, lon, geo, { langs, nearbyHits, ownArticle });
+    lost = f?.lost;
+  }
   if (!pick && lost) { // nothing else here: the feature after all
     pick = { ...lost.article, kind: 'feature', rough: lost.rough, water: !!feature.water };
     lost = null;
@@ -474,9 +485,10 @@ async function imageCredit(lang, file) {
   return { artist: artist.slice(0, 120), license: meta.LicenseShortName?.value || '', page: ii.descriptionurl };
 }
 
-// `feature` is fetchFeature's result for the spot (or a promise of it), if any.
-export async function fetchAbout(lat, lon, geo, feature = null) {
-  const pick = await chooseArticle(lat, lon, geo, await feature);
+// `feature` is fetchFeature's result for the spot (or a promise of it), if any;
+// `prefer` an article to show first (see chooseArticle).
+export async function fetchAbout(lat, lon, geo, feature = null, prefer = null) {
+  const pick = await chooseArticle(lat, lon, geo, await feature, prefer);
   if (!pick) return null;
 
   // A local-language pick may have an English version the earlier steps

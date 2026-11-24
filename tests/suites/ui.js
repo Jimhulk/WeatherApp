@@ -122,6 +122,64 @@ T.suite(async (T) => {
     }
   });
 
+  await T.test('Surprise me: a random place with an article, pinned, and the panel says what it is', async () => {
+    const btn = D().querySelector('.surprise-btn');
+    T.assert(btn, 'no Surprise me button');
+    T.assert(T.win.matchMedia('(prefers-reduced-motion: reduce)').matches, 'the runner asks for reduced motion (no flight animation)');
+    btn.click();
+    T.assert(btn.disabled, 'the button waits while a place is found');
+    T.assert(await T.waitFor(() => A.state?.surprise && D().querySelector('#content .surprise-note'), 40000), 'no surprise place loaded');
+    const s = A.state.surprise;
+    T.assert(!s.fallback, 'Wikipedia should have answered (got a built-in place)');
+    T.assert(T.text('#content .surprise-note').includes(s.title), 'the panel names the place');
+    T.assert(new RegExp(`a random ${s.what}`).test(T.text('#content .surprise-note')), 'and what it is');
+    const pin = A.markerLatLng();
+    T.assert(pin && Math.abs(pin.lat - s.lat) < 1e-6 && Math.abs(pin.lng - s.lon) < 1e-6, 'pinned on the place');
+    T.assert(await T.waitFor(() => !btn.disabled, 10000), 'the button is free again');
+    const arrived = await T.waitFor(() => A.map.getCenter().distanceTo([s.lat, s.lon]) < 5000, 8000);
+    T.assert(arrived, `the map did not reach ${s.title} (${s.lat},${s.lon}): centre ${A.map.getCenter().lat.toFixed(3)},${A.map.getCenter().lng.toFixed(3)} z${A.map.getZoom()}, ${Math.round(A.map.getCenter().distanceTo([s.lat, s.lon]) / 1000)} km away`);
+
+    // About leads with the place's own article.
+    A.openAbout();
+    const st = A.state;
+    await A.aboutCache.get(`${st.lat.toFixed(4)},${st.lon.toFixed(4)},${st.geo?.zoom}`)?.catch(() => null);
+    await T.waitFor(() => D().querySelector('#about h2'), 5000);
+    const shown = T.text('#about h2');
+    A.closeAbout();
+    T.eq(shown, s.title, 'About shows the surprise place');
+    // A normal click afterwards is not a surprise any more.
+    await A.loadLocation(37.9787, 23.743, 14);
+    T.eq(A.state.surprise, null, 'a click clears it');
+    T.assert(!D().querySelector('#content .surprise-note'), 'note gone');
+    return `${s.title} (${s.what})`;
+  });
+
+  await T.test('Surprise me still works when Wikipedia is unreachable (a well-known place)', async () => {
+    const realFetch = T.win.fetch;
+    T.win.fetch = (url, opts) => (/wikipedia\.org\/w\/api\.php.*hastemplate/.test(decodeURIComponent(String(url)))
+      ? Promise.reject(new TypeError('Failed to fetch')) : realFetch.call(T.win, url, opts));
+    try {
+      const { place, loaded } = await A.surpriseMe();
+      await loaded;
+      T.assert(place.fallback, 'expected a built-in place');
+      T.assert(A.pure.FALLBACK_PLACES.some((p) => p[0] === place.title), place.title);
+      T.assert(T.text('#content .surprise-note').includes(place.title), 'the panel names it');
+      T.win.fetch = realFetch; // About needs Wikipedia again
+
+      // About leads with the place's own article.
+      A.openAbout();
+      const st = A.state;
+      await A.aboutCache.get(`${st.lat.toFixed(4)},${st.lon.toFixed(4)},${st.geo?.zoom}`)?.catch(() => null);
+      await T.waitFor(() => D().querySelector('#about h2'), 5000);
+      const shown = T.text('#about h2');
+      A.closeAbout();
+      T.eq(shown, place.title, 'About shows the built-in place (a real article title)');
+      return place.title;
+    } finally {
+      T.win.fetch = realFetch;
+    }
+  });
+
   await T.test('map clicks load a place; zoomed in resolves to village level', async () => {
     const L = T.win.L;
     A.map.setView([37.51, 22.57], 7);

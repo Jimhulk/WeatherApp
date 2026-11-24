@@ -25,7 +25,9 @@ export function openAbout() {
     <div class="status"><div class="spinner"></div>Looking up ${escapeHtml(state.place || 'this spot')}…</div>`;
   aboutDialog.querySelector('.modal-close').focus();
 
-  if (!aboutCache.has(key)) aboutCache.set(key, fetchAbout(state.lat, state.lon, state.geo, state.featureReady));
+  // A "Surprise me" place: its own article first.
+  const prefer = state.surprise ? { lang: 'en', title: state.surprise.title } : null;
+  if (!aboutCache.has(key)) aboutCache.set(key, fetchAbout(state.lat, state.lon, state.geo, state.featureReady, prefer));
   aboutCache.get(key).then((result) => {
     if (aboutKey !== key || aboutModal.hidden) return; // closed or moved on meanwhile
     aboutResult = result;

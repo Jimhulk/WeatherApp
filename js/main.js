@@ -11,7 +11,8 @@ import { fetchWeather } from './weather-api.js';
 import { fetchAirQuality, aqiBand, pollenLevel, airSeries, dailyWorstAqi } from './air.js';
 import { fetchPlace, placeTags, lookupZoomFor, extentKm } from './geocode.js';
 import { fetchAbout, bestClaim, entityFacts, alsoList } from './wiki.js';
-import { map, onMapClick, streetLayer } from './map.js';
+import { map, onMapClick, streetLayer, placeMarker, markerLatLng } from './map.js';
+import { addSurpriseButton, findSurprise, showOnMap, pickKind, SURPRISE_KINDS, FALLBACK_PLACES } from './surprise.js';
 import { setSatellite, satelliteLayer, labelsLayer, ancestorCrop } from './satellite.js';
 import { nightPolygon, setNight, setRadar, radar, radarBar } from './layers.js';
 import { fetchFeature, featureLabel, inGeometry, distanceToLineM } from './features.js';
@@ -28,7 +29,8 @@ import './theme.js';
 let controller = null;   // aborts stale requests when clicking quickly
 let lastRequest = null;  // for "Try again" after a failed load
 
-async function loadLocation(lat, lon, lookupZoom = 10) {
+// `surprise`: the "Surprise me" place being shown ({ title, what, ... }), if any.
+async function loadLocation(lat, lon, lookupZoom = 10, surprise = null) {
   if (controller) controller.abort();
   controller = new AbortController();
   const { signal } = controller;
@@ -46,7 +48,7 @@ async function loadLocation(lat, lon, lookupZoom = 10) {
       fetchPlace(lat, lon, lookupZoom, signal),
       fetchAirQuality(lat, lon, signal),
     ]);
-    const state = { lat, lon, place: geo && geo.label, geo, data, air, feature: null };
+    const state = { lat, lon, place: geo && geo.label, geo, data, air, feature: null, surprise };
     // What's physically here (island, lake, sea...) takes a few more lookups:
     // the panel shows right away and its place name sharpens when they're done.
     // "About this place" waits for the same lookups.
@@ -70,6 +72,18 @@ async function loadLocation(lat, lon, lookupZoom = 10) {
 }
 
 onMapClick((lat, lng, mapZoom) => loadLocation(lat, lng, lookupZoomFor(mapZoom)));
+
+// ---------- Surprise me ----------
+// Finds a random place, flies there and loads it like a click. Returns the
+// place and the loading promise: the button only waits for the place, so it
+// is free again while the weather loads.
+async function surpriseMe() {
+  const place = await findSurprise();
+  showOnMap(place.lat, place.lon, place.zoom);
+  placeMarker([place.lat, place.lon]);
+  return { place, loaded: loadLocation(place.lat, place.lon, lookupZoomFor(place.zoom), place) };
+}
+addSurpriseButton(() => surpriseMe());
 
 // ---------- Panel buttons and day cards ----------
 content.addEventListener('click', (e) => {
@@ -118,10 +132,10 @@ window.WorldWeatherTest = {
   get selectedDay() { return app.selectedDay; },
   get units() { return getUnits(); },
   map, streetLayer, satelliteLayer, labelsLayer, radar, radarBar, radioAudio, radioState, radioEl, aboutCache, RADIO_CODECS,
-  loadLocation, render, openDay, closeDay, renderDetail, openAbout, closeAbout,
+  loadLocation, surpriseMe, markerLatLng, render, openDay, closeDay, renderDetail, openAbout, closeAbout,
   fetchPlace, fetchFeature, fetchAbout, findStations, listenHere, setNight, setRadar, setSatellite, nightPolygon,
   pure: {
-    inGeometry, distanceToLineM, featureLabel, extentKm, alsoList, ancestorCrop,
+    inGeometry, distanceToLineM, featureLabel, extentKm, alsoList, ancestorCrop, pickKind, SURPRISE_KINDS, FALLBACK_PLACES,
     weatherInfo, conv, unit, fmt, missing, round1, round2, compass, escapeHtml, hourOf, timeOf,
     sunInfo, parseDate, aqiBand, pollenLevel, airSeries, dailyWorstAqi, dailyMeans, rangeText,
     argMax, argMin, sum, avg, normName, coreName, distanceM, bestClaim, entityFacts, placeTags,

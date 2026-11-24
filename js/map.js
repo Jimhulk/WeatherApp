@@ -12,13 +12,19 @@ export const streetLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
 }).addTo(map);
 
-// Calls handler(lat, lng, mapZoom) for every click, after moving the marker.
+// The pin on the chosen spot (a click, or a "Surprise me" place).
 let marker = null;
+export function placeMarker(latlng) {
+  if (marker) marker.setLatLng(latlng);
+  else marker = L.marker(latlng).addTo(map);
+}
+export const markerLatLng = () => marker?.getLatLng() || null;
+
+// Calls handler(lat, lng, mapZoom) for every click, after moving the marker.
 export function onMapClick(handler) {
   map.on('click', (e) => {
     const { lat, lng } = e.latlng.wrap();
-    if (marker) marker.setLatLng(e.latlng);
-    else marker = L.marker(e.latlng).addTo(map);
+    placeMarker(e.latlng);
     handler(lat, lng, map.getZoom());
   });
 }
