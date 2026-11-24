@@ -65,18 +65,22 @@ T.suite(async (T) => {
     }
   });
 
-  await T.test('the radar bar stays clear of the map credits (satellite + radar on)', async () => {
+  await T.test('the radar and clouds bars stay clear of the map credits (satellite + radar + clouds on)', async () => {
     const sat = D().querySelector('[data-layer=satellite]'), radarBtn = D().querySelector('[data-layer=radar]');
-    sat.click(); radarBtn.click();
+    const cloudsBtn = D().querySelector('[data-layer=clouds]');
+    sat.click(); radarBtn.click(); cloudsBtn.click();
     try {
       T.assert(await T.waitFor(() => A.radar.frames.length, 20000), 'radar frames did not load');
       await T.wait(500);
-      const bar = A.radarBar.getBoundingClientRect(), credits = rect('.leaflet-control-attribution');
-      const overlap = bar.left < credits.right && credits.left < bar.right && bar.top < credits.bottom && credits.top < bar.bottom;
-      T.assert(!overlap, `overlap: bar ${Math.round(bar.top)}-${Math.round(bar.bottom)}, credits ${Math.round(credits.top)}-${Math.round(credits.bottom)}`);
-      T.assert(bar.bottom <= rect('#map').bottom + 1, 'the radar bar is still on the map');
+      const credits = rect('.leaflet-control-attribution');
+      for (const [name, el] of [['radar', A.radarBar], ['clouds', A.cloudsBar]]) {
+        const bar = el.getBoundingClientRect();
+        const overlap = bar.left < credits.right && credits.left < bar.right && bar.top < credits.bottom && credits.top < bar.bottom;
+        T.assert(!overlap, `${name} bar ${Math.round(bar.top)}-${Math.round(bar.bottom)} overlaps the credits ${Math.round(credits.top)}-${Math.round(credits.bottom)}`);
+        T.assert(bar.top >= rect('#map').top, `the ${name} bar is still on the map`);
+      }
     } finally {
-      radarBtn.click(); sat.click();
+      radarBtn.click(); sat.click(); cloudsBtn.click();
     }
   });
 

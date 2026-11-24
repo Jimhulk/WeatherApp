@@ -15,6 +15,7 @@ import { map, onMapClick, streetLayer, placeMarker, markerLatLng } from './map.j
 import { addSurpriseButton, findSurprise, showOnMap, pickKind, SURPRISE_KINDS, FALLBACK_PLACES } from './surprise.js';
 import { hashToSpot, spotToHash, showInAddress, copyLink } from './link.js';
 import { setSatellite, satelliteLayer, labelsLayer, ancestorCrop } from './satellite.js';
+import { setClouds, cloudsLayer, cloudsBar, cloudsDate, cloudDates, dayLabel, clearNoData, cloudOpacity } from './clouds.js';
 import { nightPolygon, setNight, setRadar, radar, radarBar } from './layers.js';
 import { fetchFeature, featureLabel, inGeometry, distanceToLineM } from './features.js';
 import { content, render, renderPlaceName, showLoading, showLoadError, dailyMeans } from './panel.js';
@@ -154,12 +155,12 @@ window.WorldWeatherTest = {
   get state() { return app.state; },
   get selectedDay() { return app.selectedDay; },
   get units() { return getUnits(); },
-  map, streetLayer, satelliteLayer, labelsLayer, radar, radarBar, radioAudio, radioState, radioEl, aboutCache, RADIO_CODECS,
+  map, streetLayer, satelliteLayer, labelsLayer, cloudsLayer, cloudsBar, cloudsDate, radar, radarBar, radioAudio, radioState, radioEl, aboutCache, RADIO_CODECS,
   loadLocation, surpriseMe, markerLatLng, render, openDay, closeDay, renderDetail, openAbout, closeAbout,
-  fetchPlace, fetchFeature, fetchAbout, findStations, listenHere, setNight, setRadar, setSatellite, nightPolygon,
+  fetchPlace, fetchFeature, fetchAbout, findStations, listenHere, setNight, setRadar, setSatellite, setClouds, nightPolygon,
   pure: {
     inGeometry, distanceToLineM, featureLabel, extentKm, alsoList, ancestorCrop, pickKind, SURPRISE_KINDS, FALLBACK_PLACES,
-    hashToSpot, spotToHash,
+    hashToSpot, spotToHash, cloudDates, dayLabel, clearNoData, cloudOpacity,
     weatherInfo, conv, unit, fmt, missing, round1, round2, compass, escapeHtml, hourOf, timeOf,
     sunInfo, parseDate, aqiBand, pollenLevel, airSeries, dailyWorstAqi, dailyMeans, rangeText,
     argMax, argMin, sum, avg, normName, coreName, distanceM, bestClaim, entityFacts, placeTags,

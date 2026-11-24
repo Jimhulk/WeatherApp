@@ -250,6 +250,28 @@ T.suite(async (T) => {
     T.eq(P.hashToSpot('#lat=1&lon=2&pick=Uluru&kind=rock%20formation').surprise.title, 'Uluru', 'built-in kinds are fine');
   });
 
+  await T.test('clouds: the last 10 UTC days, date labels, "no data" black made transparent', () => {
+    const dates = P.cloudDates(new Date('2026-03-02T05:00:00Z'));
+    T.eq(dates.length, 10);
+    T.eq(dates[9], '2026-03-02', 'today (UTC) last');
+    T.eq(dates[0], '2026-02-21', 'across the month end');
+    T.eq(P.dayLabel('2026-11-23'), 'Mon, Nov 23');
+    const px = new Uint8ClampedArray([
+      0, 0, 0, 255, // no data
+      3, 4, 2, 255, // JPEG noise on no data
+      8, 8, 8, 255, // the rim: half faded
+      13, 20, 40, 255, // dark ocean: kept
+      200, 210, 220, 255, // cloud: kept
+    ]);
+    P.clearNoData(px);
+    T.eq([px[3], px[7], px[11], px[15], px[19]].join(','), '0,0,113,255,255');
+    T.eq(P.cloudOpacity(5), 1, 'fully shown up to its real detail');
+    T.eq(P.cloudOpacity(8), 1);
+    T.assert(P.cloudOpacity(10) < P.cloudOpacity(9) && P.cloudOpacity(9) < 1, 'fading past zoom 9');
+    T.near(P.cloudOpacity(12), 0.35, 1e-9, 'a light veil when zoomed in');
+    T.near(P.cloudOpacity(19), 0.35, 1e-9);
+  });
+
   await T.test('radio: only https, non-HLS, natively playable stations', () => {
     const ok = { lastcheckok: 1, hls: 0, codec: 'MP3', url_resolved: 'https://example.org/stream' };
     T.assert(P.playableStation(ok), 'a normal https MP3 station is playable');

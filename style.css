@@ -124,7 +124,8 @@ html, body {
   color: var(--accent-text);
 }
 
-.radar-bar {
+/* Bars at the bottom left of the map (rain radar, daily clouds). */
+.map-bar {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -137,8 +138,8 @@ html, body {
   font-size: 0.8rem;
   max-width: 300px;
 }
-.radar-bar[hidden] { display: none; }
-.radar-play {
+.map-bar[hidden] { display: none; }
+.map-bar-btn {
   width: 34px; height: 34px;
   flex-shrink: 0;
   border: 1px solid var(--border);
@@ -148,8 +149,9 @@ html, body {
   font-size: 0.9rem;
   cursor: pointer;
 }
-.radar-play:hover { border-color: var(--accent); color: var(--accent); }
-.radar-time { font-weight: 600; font-variant-numeric: tabular-nums; }
+.map-bar-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.map-bar-btn:disabled { opacity: 0.4; cursor: default; }
+.radar-time, .clouds-date { font-weight: 600; font-variant-numeric: tabular-nums; }
 .radar-legend { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--muted); }
 .radar-scale {
   flex: 1;
@@ -159,7 +161,7 @@ html, body {
   /* RainViewer colour scheme 2 ("Universal Blue"), light to heavy */
   background: linear-gradient(90deg, #a9d7f5, #4fa3e0, #1a5aa8, #f2d32b, #f08a24, #d6332a);
 }
-.radar-note { color: var(--muted); margin-top: 3px; font-size: 0.72rem; }
+.map-bar-note { color: var(--muted); margin-top: 3px; font-size: 0.72rem; }
 
 .file-warning {
   position: absolute;
@@ -727,6 +729,6 @@ h3 { font-size: 1rem; margin: 0 0 10px; }
   /* Phones have volume buttons (and iPhones ignore a web page's volume). */
   .radio-volume { display: none; }
   /* Less map covered by the radar bar and the credits. */
-  .radar-note { display: none; }
+  .map-bar-note { display: none; }
   .leaflet-control-attribution { font-size: 10px; }
 }

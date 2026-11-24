@@ -12,7 +12,7 @@ Every spot you open is kept in the page address (e.g. `…/#lat=79.4000&lon=97.0
 
 Press **Listen to local radio** to hear live radio from around the spot you picked (within 50 km, else 250 km, else the country's most popular stations). The player docks at the bottom of the panel and keeps playing while you explore the map; it has play/pause, next station, volume and a station list. Only encrypted https streams are used, and a station that won't play is skipped automatically.
 
-Three map buttons sit in the top-right corner: **Day / night** shades the half of the Earth where it is currently night (calculated from the sun's position, on by default); **Rain radar** shows the last two hours of radar in 10-minute steps, with a play button (radar only exists where countries operate weather radars, and its detail stops at regional zoom; closer in, it is enlarged); and **Satellite** swaps the street map for satellite imagery with place names on top. Satellite close-ups go furthest in cities; over ice sheets, open ocean and remote land the sharpest available picture is shown enlarged rather than Esri's grey "not available" tile.
+Three map buttons sit in the top-right corner: **Day / night** shades the half of the Earth where it is currently night (calculated from the sun's position, on by default); **Rain radar** shows the last two hours of radar in 10-minute steps, with a play button (radar only exists where countries operate weather radars, and its detail stops at regional zoom; closer in, it is enlarged); **Satellite** swaps the street map for satellite imagery with place names on top; and **Clouds** lays NASA's daily satellite photo of the whole Earth over the map, so you see that day's real clouds, snow, smoke and dust (◀ ▶ step through the last 10 days; it opens on yesterday, the latest complete day). The daily photo is taken around midday local time, so it is not live, and it is see-through where the satellite saw nothing (polar night). Zoomed in past its detail, it fades to a light veil over the map. Satellite close-ups go furthest in cities; over ice sheets, open ocean and remote land the sharpest available picture is shown enlarged rather than Esri's grey "not available" tile.
 
 How precise a click is depends on the map zoom: zoomed out, a click resolves to the city or area; zoomed in (where village names appear), it resolves to the village or neighbourhood, and "About this place" falls back to the wider area when the exact spot has no article.
 
@@ -38,6 +38,7 @@ js/
   map.js            the map and the clicked-spot marker
   layers.js         day/night shading and rain radar, with the map's buttons
   satellite.js      satellite imagery and place-name labels (Esri)
+  clouds.js         NASA's daily satellite photo (real clouds), with its date bar
   surprise.js       "Surprise me": a random place with a Wikipedia article
   link.js           shareable links: the spot in the page address, Copy link
   panel.js          side panel: current weather, air quality, 7-day forecast
@@ -76,6 +77,7 @@ The browser tests drive the real app in a headless Edge or Chrome (the phone sui
 - [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) and Esri's place-name labels for the satellite view (free with the credit shown on the map)
 - [Open-Meteo](https://open-meteo.com/) for weather and air-quality data
 - [RainViewer](https://www.rainviewer.com/) for the rain radar layer
+- [NASA EOSDIS GIBS](https://www.earthdata.nasa.gov/data/tools/gibs) (VIIRS on NOAA-20) for the daily clouds layer
 - [Radio Browser](https://www.radio-browser.info/) for the local radio stations
 - [Chart.js](https://www.chartjs.org/) for the hourly charts
 - [Nominatim](https://nominatim.openstreetmap.org/) for place names (reverse geocoding) and the outlines of lakes, islands and other features

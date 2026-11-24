@@ -2,6 +2,7 @@
 /* global L */
 import { map } from './map.js';
 import { setSatellite } from './satellite.js';
+import { setClouds } from './clouds.js';
 
 // Panes keep the stacking order: map tiles < night shade < radar < markers.
 // Neither pane takes mouse events, so map clicks pass straight through.
@@ -145,7 +146,8 @@ const LayerToggles = L.Control.extend({
     el.innerHTML = `
       <button type="button" data-layer="night" aria-pressed="true" title="Shade the half of the Earth where it is night">🌗 Day / night</button>
       <button type="button" data-layer="radar" aria-pressed="false" title="Rain radar for the past 2 hours">🌧️ Rain radar</button>
-      <button type="button" data-layer="satellite" aria-pressed="false" title="Satellite imagery with place names">🛰️ Satellite</button>`;
+      <button type="button" data-layer="satellite" aria-pressed="false" title="Satellite imagery with place names">🛰️ Satellite</button>
+      <button type="button" data-layer="clouds" aria-pressed="false" title="NASA's daily satellite photo: real clouds, day by day">☁️ Clouds</button>`;
     L.DomEvent.disableClickPropagation(el);
     el.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-layer]');
@@ -154,6 +156,7 @@ const LayerToggles = L.Control.extend({
       btn.setAttribute('aria-pressed', String(on));
       if (btn.dataset.layer === 'night') setNight(on);
       else if (btn.dataset.layer === 'satellite') setSatellite(on);
+      else if (btn.dataset.layer === 'clouds') setClouds(on);
       else setRadar(on);
     });
     return el;
@@ -162,14 +165,14 @@ const LayerToggles = L.Control.extend({
 const RadarBar = L.Control.extend({
   options: { position: 'bottomleft' },
   onAdd() {
-    const el = L.DomUtil.create('div', 'radar-bar');
+    const el = L.DomUtil.create('div', 'map-bar radar-bar');
     el.hidden = true;
     el.innerHTML = `
-      <button type="button" class="radar-play" aria-label="Play the past 2 hours">▶</button>
+      <button type="button" class="map-bar-btn radar-play" aria-label="Play the past 2 hours">▶</button>
       <div class="radar-info">
         <div class="radar-time">Loading radar…</div>
         <div class="radar-legend"><span>light</span><span class="radar-scale"></span><span>heavy</span></div>
-        <div class="radar-note">Rain radar exists only where countries run weather radars.</div>
+        <div class="map-bar-note">Rain radar exists only where countries run weather radars.</div>
       </div>`;
     L.DomEvent.disableClickPropagation(el);
     el.querySelector('.radar-play').addEventListener('click', () => {
@@ -182,8 +185,11 @@ new LayerToggles().addTo(map);
 export const radarBar = new RadarBar().addTo(map).getContainer();
 
 // On a narrow screen the map's credit line wraps across the whole bottom edge
-// and would cover the radar bar: lift the bottom-left controls above it
-// whenever the two overlap (measured whenever either changes size).
+// and would cover the bars (radar, clouds): lift the bottom-left controls above
+// it whenever the two overlap. Re-measured on what changes either: a layer
+// added or removed (it changes the credits), a bar shown or hidden, the map
+// resized. (A ResizeObserver alone isn't enough: browsers deliver it with
+// screen updates, which can lag; it stays as a backstop for re-wrapped text.)
 const credits = map.attributionControl.getContainer();
 const bottomLeft = map.getContainer().querySelector('.leaflet-bottom.leaflet-left');
 function clearCredits() {
@@ -191,8 +197,7 @@ function clearCredits() {
   const c = credits.getBoundingClientRect(), b = bottomLeft.getBoundingClientRect();
   if (b.width && c.left < b.right && c.top < b.bottom) bottomLeft.style.bottom = `${c.height}px`;
 }
-const creditsWatch = new ResizeObserver(clearCredits);
-creditsWatch.observe(credits);
-creditsWatch.observe(bottomLeft);
-map.on('resize', clearCredits);
+map.on('layeradd layerremove resize', clearCredits);
+new MutationObserver(clearCredits).observe(bottomLeft, { subtree: true, childList: true, attributeFilter: ['hidden'] });
+new ResizeObserver(clearCredits).observe(credits);
 setNight(true); // day/night shading is on by default; the radar loads only when asked for

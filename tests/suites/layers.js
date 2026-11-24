@@ -128,6 +128,69 @@ T.suite(async (T) => {
     }
   });
 
+  // ---------- Daily clouds (NASA) ----------
+  const cloudsButton = () => D().querySelector('[data-layer=clouds]');
+  // Shows a view with the clouds on and returns its tile canvases once drawn.
+  async function cloudTiles(lat, lng, z) {
+    const loaded = new Promise((resolve) => A.cloudsLayer.once('load', resolve));
+    A.map.setView([lat, lng], z, { animate: false });
+    await Promise.race([loaded, T.wait(30000)]);
+    await T.wait(600);
+    return [...A.cloudsLayer.getContainer().querySelectorAll('canvas[data-level]')];
+  }
+  const visibleShare = (canvas) => {
+    const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
+    return n / (d.length / 4);
+  };
+
+  await T.test('clouds: on/off, starts on yesterday, steps through 10 days, credits NASA', async () => {
+    const dates = A.pure.cloudDates();
+    const bar = A.cloudsBar;
+    T.assert(bar.hidden, 'bar hidden while off');
+    cloudsButton().click();
+    try {
+      T.eq(cloudsButton().getAttribute('aria-pressed'), 'true');
+      T.assert(!bar.hidden && A.map.hasLayer(A.cloudsLayer), 'layer and bar on');
+      T.eq(A.cloudsDate(), dates[8], 'starts on yesterday, the latest complete day');
+      T.assert(T.text('.clouds-date').includes(A.pure.dayLabel(dates[8])), 'date shown');
+      T.assert(/NASA EOSDIS GIBS/.test(credits()), 'NASA credited: ' + credits());
+      const next = bar.querySelector('[data-step="1"]'), prev = bar.querySelector('[data-step="-1"]');
+      next.click();
+      T.eq(A.cloudsDate(), dates[9]);
+      T.assert(/today, filling in/.test(T.text('.clouds-date')) && next.disabled, 'today is the last day');
+      for (let i = 0; i < 12; i++) prev.click();
+      T.eq(A.cloudsDate(), dates[0], 'goes back 10 days, no further');
+      T.assert(prev.disabled, 'no step before the first day');
+      const tiles = await cloudTiles(30, 20, 3);
+      T.assert(tiles.length && tiles.some((t) => visibleShare(t) > 0.5), 'the photo is drawn');
+    } finally {
+      cloudsButton().click();
+    }
+    T.assert(bar.hidden && !A.map.hasLayer(A.cloudsLayer), 'off again');
+    T.assert(!/NASA EOSDIS/.test(credits()), 'credit removed');
+  });
+
+  await T.test('clouds: real detail up to zoom 9, enlarged beyond; polar night is see-through', async () => {
+    cloudsButton().click();
+    try {
+      const athens = await cloudTiles(37.97, 23.72, 12);
+      T.assert(athens.length && athens.every((t) => t.dataset.level === '9'), `zoom 12 must use zoom-9 tiles: ${[...new Set(athens.map((t) => t.dataset.level))]}`);
+      T.assert(athens.some((t) => visibleShare(t) > 0.9), 'Athens is drawn (daylight)');
+      T.near(Number(A.cloudsLayer.getContainer().style.opacity), 0.35, 0.01, 'zoomed in: faded to a veil over the map');
+      // In polar night the satellite sees nothing: those black pixels must not hide the map.
+      const arctic = await cloudTiles(84, 60, 4);
+      const shares = arctic.map(visibleShare);
+      T.assert(shares.some((s) => s < 0.05), `an Arctic tile in polar night should be see-through: ${shares.map((s) => s.toFixed(2))}`);
+      T.eq(A.map.getPane('clouds').style.pointerEvents, 'none', 'clicks pass through to the map');
+      return `Arctic tiles visible: ${shares.map((s) => Math.round(s * 100) + '%').join(' ')}`;
+    } finally {
+      cloudsButton().click();
+      A.map.setView([20, 0], 2, { animate: false });
+    }
+  });
+
   await T.test('satellite: clicks reach the map through the place-name labels', async () => {
     satButton().click();
     try {
