@@ -94,6 +94,7 @@ export function render() {
       <div class="place-actions">
         <button type="button" class="about-btn" id="about-btn">📖 About this place</button>
         <button type="button" class="about-btn" id="listen-btn">📻 Listen to local radio</button>
+        <button type="button" class="about-btn" id="share-btn" title="Copy a link that opens this spot">🔗 Copy link</button>
       </div>
     </div>
 

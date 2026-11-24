@@ -8,6 +8,8 @@ The app also works out what is physically at the spot (an island, lake, sea, gla
 
 Press **🎲 Surprise me** (top left of the map) to fly to a random real place that has a Wikipedia article: a village, island, volcano, glacier, lake, waterfall, ancient site, cave, lighthouse… anywhere on Earth. The panel says what it is ("🎲 Surprise: Mount Akutan · a random mountain"), and **About this place** opens on its article. If Wikipedia can't be reached, it picks one of a dozen well-known places instead.
 
+Every spot you open is kept in the page address (e.g. `…/#lat=79.4000&lon=97.0000&z=10`), so a bookmark or a link opens it again at the same zoom, with the same detail; **🔗 Copy link** copies it. Surprise places keep their article in the link too. Units, theme and map layers are not stored. (The link points wherever the app runs: on your own PC it only works there.)
+
 Press **Listen to local radio** to hear live radio from around the spot you picked (within 50 km, else 250 km, else the country's most popular stations). The player docks at the bottom of the panel and keeps playing while you explore the map; it has play/pause, next station, volume and a station list. Only encrypted https streams are used, and a station that won't play is skipped automatically.
 
 Three map buttons sit in the top-right corner: **Day / night** shades the half of the Earth where it is currently night (calculated from the sun's position, on by default); **Rain radar** shows the last two hours of radar in 10-minute steps, with a play button (radar only exists where countries operate weather radars, and its detail stops at regional zoom; closer in, it is enlarged); and **Satellite** swaps the street map for satellite imagery with place names on top. Satellite close-ups go furthest in cities; over ice sheets, open ocean and remote land the sharpest available picture is shown enlarged rather than Esri's grey "not available" tile.
@@ -37,6 +39,7 @@ js/
   layers.js         day/night shading and rain radar, with the map's buttons
   satellite.js      satellite imagery and place-name labels (Esri)
   surprise.js       "Surprise me": a random place with a Wikipedia article
+  link.js           shareable links: the spot in the page address, Copy link
   panel.js          side panel: current weather, air quality, 7-day forecast
   detail.js         hourly view of one day: highlights, charts, table
   about.js          "About this place" pop-up
@@ -59,7 +62,7 @@ tests/              automated tests (see below)
 
 | Command | What it runs | Time |
 |---|---|---|
-| `python tests/run_tests.py` | static code checks, server, unit tests, UI tests, phone-size layout | ~30 s |
+| `python tests/run_tests.py` | static code checks, server, unit tests, UI tests, phone-size layout, opening from a link | ~40 s |
 | `… --live` | + map layers, radio, known places, natural features, radio streams (live services) | ~5 min |
 | `… --sweep` | + 100 seeded random places through the whole app | ~8 min |
 | `… --all` | everything | ~10 min |

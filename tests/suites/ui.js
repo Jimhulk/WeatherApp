@@ -180,6 +180,50 @@ T.suite(async (T) => {
     }
   });
 
+  await T.test('Copy link: the address follows the spot, and the link goes to the clipboard', async () => {
+    await A.loadLocation(37.9787, 23.743, 14);
+    T.assert(await loaded(), 'Athens did not load');
+    T.assert(/^#lat=37\.9787&lon=23\.7430&z=\d+$/.test(T.win.location.hash), `address: ${T.win.location.hash}`);
+    const clip = T.win.navigator.clipboard;
+    const realWrite = clip.writeText;
+    let copied = null;
+    clip.writeText = async (text) => { copied = text; };
+    try {
+      T.click('#share-btn');
+      await T.wait(50);
+      T.eq(copied, T.win.location.href, 'the whole link was copied');
+      T.eq(T.text('#share-btn'), '✓ Link copied');
+      // No clipboard access: the link is shown, selected, to copy by hand.
+      clip.writeText = () => Promise.reject(new Error('not allowed'));
+      T.click('#share-btn');
+      await T.wait(50);
+      const field = D().querySelector('#content .share-field');
+      T.assert(field && field.value === T.win.location.href, 'link shown in a field');
+      T.eq(D().activeElement, field, 'and selected');
+    } finally {
+      clip.writeText = realWrite;
+    }
+  });
+
+  await T.test('a link pasted into the address opens that spot (a surprise too); a broken one is ignored', async () => {
+    T.win.location.hash = '#lat=-25.3444&lon=131.0369&z=12&pick=Uluru&kind=rock%20formation';
+    T.assert(await T.waitFor(() => A.state && Math.abs(A.state.lat + 25.3444) < 1e-6 && D().querySelectorAll('#content .day').length === 7, 30000), 'the linked spot did not load');
+    T.eq(A.map.getZoom(), 12, 'at the linked zoom');
+    const pin = A.markerLatLng();
+    T.assert(pin && Math.abs(pin.lat + 25.3444) < 1e-6 && Math.abs(pin.lng - 131.0369) < 1e-6, 'pinned');
+    T.assert(/Surprise: Uluru/.test(T.text('#content .surprise-note')), 'the surprise note');
+    A.openAbout();
+    const st = A.state;
+    await A.aboutCache.get(`${st.lat.toFixed(4)},${st.lon.toFixed(4)},${st.geo?.zoom}`)?.catch(() => null);
+    await T.waitFor(() => D().querySelector('#about h2'), 5000);
+    T.eq(T.text('#about h2'), 'Uluru', 'About shows the linked surprise');
+    A.closeAbout();
+    const before = A.state;
+    T.win.location.hash = '#lat=999&lon=0';
+    await T.wait(500);
+    T.eq(A.state, before, 'a broken link changes nothing');
+  });
+
   await T.test('map clicks load a place; zoomed in resolves to village level', async () => {
     const L = T.win.L;
     A.map.setView([37.51, 22.57], 7);

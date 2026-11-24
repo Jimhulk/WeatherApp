@@ -13,6 +13,7 @@ import { fetchPlace, placeTags, lookupZoomFor, extentKm } from './geocode.js';
 import { fetchAbout, bestClaim, entityFacts, alsoList } from './wiki.js';
 import { map, onMapClick, streetLayer, placeMarker, markerLatLng } from './map.js';
 import { addSurpriseButton, findSurprise, showOnMap, pickKind, SURPRISE_KINDS, FALLBACK_PLACES } from './surprise.js';
+import { hashToSpot, spotToHash, showInAddress, copyLink } from './link.js';
 import { setSatellite, satelliteLayer, labelsLayer, ancestorCrop } from './satellite.js';
 import { nightPolygon, setNight, setRadar, radar, radarBar } from './layers.js';
 import { fetchFeature, featureLabel, inGeometry, distanceToLineM } from './features.js';
@@ -29,8 +30,11 @@ import './theme.js';
 let controller = null;   // aborts stale requests when clicking quickly
 let lastRequest = null;  // for "Try again" after a failed load
 
-// `surprise`: the "Surprise me" place being shown ({ title, what, ... }), if any.
-async function loadLocation(lat, lon, lookupZoom = 10, surprise = null) {
+// Options: `surprise`, the "Surprise me" place being shown ({ title, what }),
+// if any; `mapZoom`, the map zoom it was chosen at (for the shareable link;
+// the current zoom if not given).
+async function loadLocation(lat, lon, lookupZoom = 10, opts = {}) {
+  const { surprise = null, mapZoom = null } = opts;
   if (controller) controller.abort();
   controller = new AbortController();
   const { signal } = controller;
@@ -40,7 +44,7 @@ async function loadLocation(lat, lon, lookupZoom = 10, surprise = null) {
   // Forget the previous spot right away, so nothing (e.g. the °C/°F toggle)
   // can redraw its weather while this one loads or after it fails.
   app.state = null;
-  lastRequest = { lat, lon, lookupZoom };
+  lastRequest = { lat, lon, lookupZoom, opts };
   showLoading();
   try {
     const [data, geo, air] = await Promise.all([
@@ -48,7 +52,7 @@ async function loadLocation(lat, lon, lookupZoom = 10, surprise = null) {
       fetchPlace(lat, lon, lookupZoom, signal),
       fetchAirQuality(lat, lon, signal),
     ]);
-    const state = { lat, lon, place: geo && geo.label, geo, data, air, feature: null, surprise };
+    const state = { lat, lon, lookupZoom, place: geo && geo.label, geo, data, air, feature: null, surprise };
     // What's physically here (island, lake, sea...) takes a few more lookups:
     // the panel shows right away and its place name sharpens when they're done.
     // "About this place" waits for the same lookups.
@@ -64,6 +68,7 @@ async function loadLocation(lat, lon, lookupZoom = 10, surprise = null) {
       });
     app.state = state;
     render();
+    showInAddress({ lat, lon, zoom: mapZoom ?? map.getZoom(), surprise });
     await state.featureReady; // lets callers (and tests) know when the spot is fully resolved
   } catch (err) {
     if (err.name === 'AbortError') return;
@@ -71,7 +76,7 @@ async function loadLocation(lat, lon, lookupZoom = 10, surprise = null) {
   }
 }
 
-onMapClick((lat, lng, mapZoom) => loadLocation(lat, lng, lookupZoomFor(mapZoom)));
+onMapClick((lat, lng, mapZoom) => loadLocation(lat, lng, lookupZoomFor(mapZoom), { mapZoom }));
 
 // ---------- Surprise me ----------
 // Finds a random place, flies there and loads it like a click. Returns the
@@ -81,16 +86,34 @@ async function surpriseMe() {
   const place = await findSurprise();
   showOnMap(place.lat, place.lon, place.zoom);
   placeMarker([place.lat, place.lon]);
-  return { place, loaded: loadLocation(place.lat, place.lon, lookupZoomFor(place.zoom), place) };
+  return { place, loaded: loadLocation(place.lat, place.lon, lookupZoomFor(place.zoom), { surprise: place, mapZoom: place.zoom }) };
 }
 addSurpriseButton(() => surpriseMe());
+
+// ---------- Shareable links ----------
+// A spot from a link (see link.js): shown and loaded like the original click,
+// at the same zoom and so with the same detail.
+function openSpot(spot) {
+  map.setView([spot.lat, spot.lon], spot.zoom, { animate: false });
+  placeMarker([spot.lat, spot.lon]);
+  return loadLocation(spot.lat, spot.lon, lookupZoomFor(spot.zoom), { surprise: spot.surprise, mapZoom: spot.zoom });
+}
+const linked = hashToSpot(location.hash);
+if (linked) openSpot(linked);
+// A link pasted into the address bar of the open app. (The app's own address
+// updates use history.replaceState, which doesn't fire this.)
+window.addEventListener('hashchange', () => {
+  const spot = hashToSpot(location.hash);
+  if (spot) openSpot(spot);
+});
 
 // ---------- Panel buttons and day cards ----------
 content.addEventListener('click', (e) => {
   if (e.target.closest('#about-btn')) { openAbout(); return; }
   if (e.target.closest('#listen-btn')) { listenHere(); return; }
+  if (e.target.closest('#share-btn')) { copyLink(e.target.closest('#share-btn')); return; }
   if (e.target.closest('#retry-weather') && lastRequest) {
-    loadLocation(lastRequest.lat, lastRequest.lon, lastRequest.lookupZoom);
+    loadLocation(lastRequest.lat, lastRequest.lon, lastRequest.lookupZoom, lastRequest.opts);
     return;
   }
   const card = e.target.closest('.day.selectable');
@@ -136,6 +159,7 @@ window.WorldWeatherTest = {
   fetchPlace, fetchFeature, fetchAbout, findStations, listenHere, setNight, setRadar, setSatellite, nightPolygon,
   pure: {
     inGeometry, distanceToLineM, featureLabel, extentKm, alsoList, ancestorCrop, pickKind, SURPRISE_KINDS, FALLBACK_PLACES,
+    hashToSpot, spotToHash,
     weatherInfo, conv, unit, fmt, missing, round1, round2, compass, escapeHtml, hourOf, timeOf,
     sunInfo, parseDate, aqiBand, pollenLevel, airSeries, dailyWorstAqi, dailyMeans, rangeText,
     argMax, argMin, sum, avg, normName, coreName, distanceM, bestClaim, entityFacts, placeTags,

@@ -230,6 +230,26 @@ T.suite(async (T) => {
     }
   });
 
+  await T.test('links: a spot to the address and back; anything invalid is ignored', () => {
+    T.eq(P.spotToHash({ lat: 79.4, lon: 97, zoom: 10 }), '#lat=79.4000&lon=97.0000&z=10');
+    T.eq(JSON.stringify(P.hashToSpot('#lat=79.4000&lon=97.0000&z=10')), JSON.stringify({ lat: 79.4, lon: 97, zoom: 10, surprise: null }));
+    const tricky = { title: "Lānaʻi & Co's <b>bold</b>?#=", what: 'island' };
+    const back = P.hashToSpot(P.spotToHash({ lat: 20.825, lon: -156.92, zoom: 10, surprise: tricky }));
+    T.eq(JSON.stringify(back.surprise), JSON.stringify(tricky), 'titles survive any characters');
+    T.eq(back.lat, 20.825); T.eq(back.lon, -156.92);
+    for (const bad of ['', '#', '#lat=abc&lon=1', '#lat=91&lon=0', '#lat=1', '#lat=1e3&lon=2', '#lat=1&lon=2;alert(1)', '#lat=&lon=']) {
+      T.eq(P.hashToSpot(bad), null, `"${bad}" is not a spot`);
+    }
+    T.eq(P.hashToSpot('#lat=10&lon=190').lon, -170, 'longitude wraps');
+    T.eq(P.hashToSpot('#lat=10&lon=180').lon, -180, '180 = -180');
+    T.eq(P.hashToSpot('#lat=10&lon=20&z=40').zoom, 19, 'zoom clamped to the map');
+    T.eq(P.hashToSpot('#lat=10&lon=20&z=0').zoom, 2);
+    T.eq(P.hashToSpot('#lat=10&lon=20').zoom, 10, 'no zoom: a default');
+    T.eq(P.hashToSpot('#lat=1&lon=2&pick=Anything&kind=evil').surprise, null, 'unknown kinds are dropped');
+    T.eq(P.hashToSpot(`#lat=1&lon=2&pick=${'x'.repeat(201)}&kind=island`).surprise, null, 'overlong titles are dropped');
+    T.eq(P.hashToSpot('#lat=1&lon=2&pick=Uluru&kind=rock%20formation').surprise.title, 'Uluru', 'built-in kinds are fine');
+  });
+
   await T.test('radio: only https, non-HLS, natively playable stations', () => {
     const ok = { lastcheckok: 1, hls: 0, codec: 'MP3', url_resolved: 'https://example.org/stream' };
     T.assert(P.playableStation(ok), 'a normal https MP3 station is playable');

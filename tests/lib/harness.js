@@ -95,7 +95,8 @@
     // Desktop size by default; ?w=390&h=844 runs a suite at phone size.
     const w = Number(params.get('w')) || 1500, h = Number(params.get('h')) || 900;
     frame.style.cssText = `width:${w}px;height:${h}px;border:0`;
-    frame.src = '../index.html';
+    // ?start=<address fragment> opens the app from a link (e.g. lat=..&lon=..&z=..).
+    frame.src = '../index.html' + (params.get('start') ? `#${params.get('start')}` : '');
     document.body.appendChild(frame);
     await new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
     T.win = frame.contentWindow;
