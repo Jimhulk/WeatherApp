@@ -15,6 +15,10 @@ export function showLoadError(message) {
       <button type="button" class="about-btn" id="retry-weather">Try again</button></div>`;
 }
 
+// The place name to show. When the map service was too busy to give one, say
+// so: "Unnamed location" would look like a spot without a name.
+export const placeTitle = (state) => state.place || (state.placeBusy ? 'Place name unavailable' : 'Unnamed location');
+
 export function dailyMeans(hourly, dates) {
   const sums = {};
   hourly.time.forEach((t, i) => {
@@ -45,7 +49,7 @@ export function longDayLabel(dateStr, index) {
 export function render() {
   const state = app.state;
   if (!state) return;
-  const { lat, lon, place, data, air } = state;
+  const { lat, lon, data, air } = state;
   const c = data.current;
   const d = data.daily;
   const now = weatherInfo(c.weather_code, c.is_day === 1);
@@ -88,9 +92,11 @@ export function render() {
 
   content.innerHTML = `
     <div class="place">
-      <h2>${escapeHtml(place || 'Unnamed location')}</h2>
+      <h2>${escapeHtml(placeTitle(state))}</h2>
       <div class="coords">${coords} · local time ${timeOf(c.time)} (${escapeHtml(data.timezone_abbreviation || data.timezone)})</div>
       ${state.surprise ? surpriseNote(state.surprise) : ''}
+      ${state.placeBusy ? `<div class="busy-note">The map service is busy, so the place name and island or lake details may be
+        missing. Try again in a few minutes. <button type="button" class="about-btn" id="retry-place">Try again</button></div>` : ''}
       <div class="place-actions">
         <button type="button" class="about-btn" id="about-btn">📖 About this place</button>
         <button type="button" class="about-btn" id="listen-btn">📻 Listen to local radio</button>
@@ -152,7 +158,7 @@ function surpriseNote({ title, what }) {
 // the feature at the spot is known), keeping scroll position and focus.
 export function renderPlaceName() {
   const h = content.querySelector('.place h2');
-  if (h && app.state) h.textContent = app.state.place || 'Unnamed location';
+  if (h && app.state) h.textContent = placeTitle(app.state);
 }
 
 // Highlight the card of the day open in the hourly view.

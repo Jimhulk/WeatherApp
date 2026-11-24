@@ -224,6 +224,76 @@ T.suite(async (T) => {
     T.eq(A.state, before, 'a broken link changes nothing');
   });
 
+  // The map service (Nominatim) blocks clients that ask too much (429, or its
+  // own 629). Its answers are simulated here; everything else is real. (A page
+  // can't even construct a 629 response - browsers only allow 200-599 - and a
+  // real one arrives without CORS headers, so a browser sees a network error:
+  // the second test. The first uses 429, the readable kind of block.)
+  const withMapService = async (answer, fn) => {
+    const realFetch = T.win.fetch;
+    const calls = { n: 0, urls: [] };
+    T.win.fetch = (url, opts) => {
+      if (!/nominatim\.openstreetmap\.org/.test(String(url))) return realFetch.call(T.win, url, opts);
+      calls.n++;
+      calls.urls.push(String(url));
+      return answer(calls.n, () => realFetch.call(T.win, url, opts));
+    };
+    try {
+      return await fn(calls);
+    } finally {
+      T.win.fetch = realFetch;
+      A.nominatimPause.until = 0;
+      A.nominatimPause.ms = 0;
+    }
+  };
+
+  await T.test('map service busy (429): an honest note, no requests while paused, the pause grows', async () => {
+    await withMapService(() => Promise.resolve(new T.win.Response('Too Many Requests', { status: 429 })), async (calls) => {
+      await A.loadLocation(48.85, 2.35, 10);
+      T.assert(await loaded(), 'the weather should still load');
+      T.eq(T.text('#content .place h2'), 'Place name unavailable');
+      T.assert(/map service is busy/.test(T.text('#content .busy-note')), 'the note says why');
+      T.assert(D().getElementById('retry-place'), 'with a Try again button');
+      T.eq(new Set(calls.urls).size, calls.urls.length, 'no retry after a block (no address asked twice)');
+      T.assert(A.nominatimPause.until - Date.now() > 55000, 'paused for about a minute');
+      const before = calls.n;
+      await A.loadLocation(41.9, 12.5, 10);
+      T.eq(calls.n, before, 'no requests at all while paused');
+      T.eq(T.text('#content .place h2'), 'Place name unavailable');
+      A.nominatimPause.until = 0; // the minute is over, but the block isn't
+      await A.loadLocation(41.9, 12.5, 10);
+      T.eq(A.nominatimPause.ms, 120000, 'the next pause is twice as long');
+    });
+    // Answering again: the escalation resets and names come back.
+    await withMapService((n, real) => real(), async () => {
+      A.nominatimPause.ms = 120000;
+      await A.loadLocation(37.9787, 23.743, 14);
+      T.assert(await loaded(), 'Athens did not load');
+      T.eq(A.nominatimPause.ms, 0, 'a successful answer resets the escalation');
+      T.assert(!D().querySelector('#content .busy-note'), 'no note once names are back');
+    });
+  });
+
+  await T.test('map service busy as a browser sees it (a network error): one retry, then the pause', async () => {
+    await withMapService(() => Promise.reject(new TypeError('Failed to fetch')), async (calls) => {
+      await A.loadLocation(48.85, 2.35, 10);
+      T.assert(await loaded(), 'the weather should still load');
+      const paris = calls.urls.filter((u) => /lat=48\.85&/.test(u));
+      T.eq(paris.length, 2, 'one retry for a possible blip');
+      T.assert(A.nominatimPause.until > Date.now(), 'then paused');
+      T.eq(T.text('#content .place h2'), 'Place name unavailable');
+    });
+  });
+
+  await T.test('open sea is not "busy": no address there is a normal answer', async () => {
+    await withMapService(() => Promise.resolve(new T.win.Response(JSON.stringify({ error: 'Unable to geocode' }), { status: 200 })), async () => {
+      await A.loadLocation(-30, -140, 10);
+      T.assert(await loaded(), 'did not load');
+      T.assert(!D().querySelector('#content .busy-note'), 'no busy note');
+      T.assert(!/Place name unavailable/.test(T.text('#content .place h2')), T.text('#content .place h2'));
+    });
+  });
+
   await T.test('map clicks load a place; zoomed in resolves to village level', async () => {
     const L = T.win.L;
     A.map.setView([37.51, 22.57], 7);

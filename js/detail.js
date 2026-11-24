@@ -6,7 +6,7 @@ import { missing, round1, escapeHtml, hourOf, timeOf, sunInfo, rangeText, argMax
 import { fmt, conv, unit, isMetric, compass, windArrow } from './format.js';
 import { weatherInfo, FREEZING_CODES } from './weather-codes.js';
 import { POLLUTANTS, POLLEN, aqiBand, aqiBadge, pollenLevel, airSeries } from './air.js';
-import { content, longDayLabel, syncSelectedCard } from './panel.js';
+import { content, longDayLabel, syncSelectedCard, placeTitle } from './panel.js';
 
 const detail = document.getElementById('detail');
 
@@ -165,7 +165,7 @@ function makeChart(canvas, { labels, datasets, valueUnit, decimals = 0, min, max
 export function renderDetail() {
   destroyCharts();
   const state = app.state;
-  const { place, data } = state;
+  const { data } = state;
   const i = app.selectedDay;
   const d = data.daily;
   const H = data.hourly;
@@ -360,7 +360,7 @@ export function renderDetail() {
       <header class="detail-header">
         <div>
           <h2>${longDayLabel(date, i)}</h2>
-          <div class="coords">${escapeHtml(place || 'Unnamed location')} · hour by hour, 00:00–23:59 local time</div>
+          <div class="coords">${escapeHtml(placeTitle(state))} · hour by hour, 00:00–23:59 local time</div>
         </div>
         <div class="detail-actions">
           <button type="button" class="icon-btn" data-nav="-1" ${i === 0 ? 'disabled' : ''} aria-label="Previous day">‹</button>

@@ -16,6 +16,8 @@ Three map buttons sit in the top-right corner: **Day / night** shades the half o
 
 How precise a click is depends on the map zoom: zoomed out, a click resolves to the city or area; zoomed in (where village names appear), it resolves to the village or neighbourhood, and "About this place" falls back to the wider area when the exact spot has no article.
 
+Place names come from OpenStreetMap's free Nominatim service, which blocks clients that ask too much for a while. When it does, the app stops asking (for 1 minute, doubling up to 5 while the block lasts) and says "Place name unavailable" with a note, instead of pretending the spot has no name; the weather still loads.
+
 Shows temperature, feels-like, chance of rain, rain/snow amounts, wind speed, gusts and direction, humidity, cloud cover, pressure, UV index, sunrise and sunset, ice/frost risk, and air quality (European AQI, PM2.5, PM10, ozone, NO₂, plus pollen in Europe). The air-quality forecast covers about the next 4–5 days. You can switch between metric (°C, km/h, mm) and imperial (°F, mph, in).
 
 ## Run

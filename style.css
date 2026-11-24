@@ -249,6 +249,15 @@ html, body {
 .place h2 { margin: 0; font-size: 1.3rem; }
 .place .coords { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
 .surprise-note { margin-top: 6px; font-size: 0.9rem; }
+.busy-note {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 0.85rem;
+}
+.busy-note .about-btn { display: block; margin-top: 6px; }
 
 .current {
   display: flex;

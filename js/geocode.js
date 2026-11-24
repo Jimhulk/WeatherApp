@@ -36,13 +36,34 @@ export function extentKm(bbox) {
 }
 
 // Nominatim's usage policy allows at most 1 request per second; queue calls.
-// A busy / rate-limited answer or a network blip is retried once (queued
-// again, after a back-off when rate-limited), so a hiccup doesn't look like
-// "nothing here".
 let nextNominatimAt = 0;
 const NOMINATIM_BACKOFF_MS = 5000;
+
+// When the service says "too many requests" (429, or its own 629 block), stop
+// asking it for a while instead of retrying: requests during a block only
+// prolong it. The pause doubles while blocks continue (1, 2, 4, then at most
+// 5 minutes) and the escalation resets after a successful answer. Meanwhile
+// every lookup fails at once with MapServiceBusy (callers show less).
+export const nominatimPause = { until: 0, ms: 0 };
+const PAUSE_FIRST_MS = 60 * 1000, PAUSE_MAX_MS = 5 * 60 * 1000;
+export const mapServiceBusy = () => Date.now() < nominatimPause.until;
+class MapServiceBusy extends Error {
+  constructor() {
+    super('The map service is busy (too many requests)');
+    this.name = 'MapServiceBusy';
+  }
+}
+function pauseNominatim() {
+  nominatimPause.ms = Math.min(PAUSE_MAX_MS, nominatimPause.ms ? nominatimPause.ms * 2 : PAUSE_FIRST_MS);
+  nominatimPause.until = Date.now() + nominatimPause.ms;
+  return new MapServiceBusy();
+}
+
+// A server error or a network blip is retried once, so a hiccup doesn't look
+// like "nothing here".
 async function nominatim(endpoint, params, signal, retry = true) {
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  if (mapServiceBusy()) throw new MapServiceBusy();
   const wait = Math.max(0, nextNominatimAt - Date.now());
   nextNominatimAt = Date.now() + wait + 1100;
   if (wait) {
@@ -50,24 +71,24 @@ async function nominatim(endpoint, params, signal, retry = true) {
       const t = setTimeout(resolve, wait);
       signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); }, { once: true });
     });
+    if (mapServiceBusy()) throw new MapServiceBusy(); // a block began while this one waited
   }
   const q = new URLSearchParams({ format: 'jsonv2', extratags: '1', namedetails: '1', 'accept-language': 'en', ...params });
   let res;
   try {
     res = await fetch(`https://nominatim.openstreetmap.org/${endpoint}?${q}`, { signal });
   } catch (err) {
-    if (err.name === 'AbortError' || !retry) throw err;
+    if (err.name === 'AbortError') throw err;
     // In a browser a "too many requests" answer arrives without CORS headers,
-    // so it surfaces as a network error: back off just the same.
+    // so it looks exactly like a network blip: retry once after a few seconds;
+    // a second failure is treated as a block.
+    if (!retry) throw pauseNominatim();
     nextNominatimAt = Math.max(nextNominatimAt, Date.now() + NOMINATIM_BACKOFF_MS);
     return nominatim(endpoint, params, signal, false);
   }
-  if ((res.status === 429 || res.status >= 500) && retry) {
-    // "Too many requests": back off for a few seconds (this and every queued
-    // request), as the service asks, before the one retry.
-    if (res.status === 429) nextNominatimAt = Math.max(nextNominatimAt, Date.now() + NOMINATIM_BACKOFF_MS);
-    return nominatim(endpoint, params, signal, false);
-  }
+  if (res.status === 429 || res.status === 629) throw pauseNominatim();
+  if (res.status >= 500 && retry) return nominatim(endpoint, params, signal, false);
+  if (res.ok) nominatimPause.ms = 0; // answering again: the next block starts at 1 minute
   return res.ok ? res.json() : null;
 }
 

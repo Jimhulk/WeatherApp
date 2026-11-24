@@ -9,7 +9,7 @@ import { getUnits, setUnits, conv, unit, fmt, compass } from './format.js';
 import { weatherInfo } from './weather-codes.js';
 import { fetchWeather } from './weather-api.js';
 import { fetchAirQuality, aqiBand, pollenLevel, airSeries, dailyWorstAqi } from './air.js';
-import { fetchPlace, placeTags, lookupZoomFor, extentKm } from './geocode.js';
+import { fetchPlace, placeTags, lookupZoomFor, extentKm, mapServiceBusy, nominatimPause } from './geocode.js';
 import { fetchAbout, bestClaim, entityFacts, alsoList } from './wiki.js';
 import { map, onMapClick, streetLayer, placeMarker, markerLatLng } from './map.js';
 import { addSurpriseButton, findSurprise, showOnMap, pickKind, SURPRISE_KINDS, FALLBACK_PLACES } from './surprise.js';
@@ -54,6 +54,8 @@ async function loadLocation(lat, lon, lookupZoom = 10, opts = {}) {
       fetchAirQuality(lat, lon, signal),
     ]);
     const state = { lat, lon, lookupZoom, place: geo && geo.label, geo, data, air, feature: null, surprise };
+    // No name because the map service is pausing us (not a spot without one).
+    state.placeBusy = !geo && mapServiceBusy();
     // What's physically here (island, lake, sea...) takes a few more lookups:
     // the panel shows right away and its place name sharpens when they're done.
     // "About this place" waits for the same lookups.
@@ -113,7 +115,7 @@ content.addEventListener('click', (e) => {
   if (e.target.closest('#about-btn')) { openAbout(); return; }
   if (e.target.closest('#listen-btn')) { listenHere(); return; }
   if (e.target.closest('#share-btn')) { copyLink(e.target.closest('#share-btn')); return; }
-  if (e.target.closest('#retry-weather') && lastRequest) {
+  if (e.target.closest('#retry-weather, #retry-place') && lastRequest) {
     loadLocation(lastRequest.lat, lastRequest.lon, lastRequest.lookupZoom, lastRequest.opts);
     return;
   }
@@ -155,7 +157,7 @@ window.WorldWeatherTest = {
   get state() { return app.state; },
   get selectedDay() { return app.selectedDay; },
   get units() { return getUnits(); },
-  map, streetLayer, satelliteLayer, labelsLayer, cloudsLayer, cloudsBar, cloudsDate, radar, radarBar, radioAudio, radioState, radioEl, aboutCache, RADIO_CODECS,
+  map, streetLayer, satelliteLayer, labelsLayer, cloudsLayer, cloudsBar, cloudsDate, radar, radarBar, nominatimPause, radioAudio, radioState, radioEl, aboutCache, RADIO_CODECS,
   loadLocation, surpriseMe, markerLatLng, render, openDay, closeDay, renderDetail, openAbout, closeAbout,
   fetchPlace, fetchFeature, fetchAbout, findStations, listenHere, setNight, setRadar, setSatellite, setClouds, nightPolygon,
   pure: {
