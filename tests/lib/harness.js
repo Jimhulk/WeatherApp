@@ -92,7 +92,9 @@
 
   async function boot() {
     const frame = document.createElement('iframe');
-    frame.style.cssText = 'width:1500px;height:900px;border:0';
+    // Desktop size by default; ?w=390&h=844 runs a suite at phone size.
+    const w = Number(params.get('w')) || 1500, h = Number(params.get('h')) || 900;
+    frame.style.cssText = `width:${w}px;height:${h}px;border:0`;
     frame.src = '../index.html';
     document.body.appendChild(frame);
     await new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));

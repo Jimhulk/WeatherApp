@@ -180,4 +180,19 @@ const RadarBar = L.Control.extend({
 });
 new LayerToggles().addTo(map);
 export const radarBar = new RadarBar().addTo(map).getContainer();
+
+// On a narrow screen the map's credit line wraps across the whole bottom edge
+// and would cover the radar bar: lift the bottom-left controls above it
+// whenever the two overlap (measured whenever either changes size).
+const credits = map.attributionControl.getContainer();
+const bottomLeft = map.getContainer().querySelector('.leaflet-bottom.leaflet-left');
+function clearCredits() {
+  bottomLeft.style.bottom = '';
+  const c = credits.getBoundingClientRect(), b = bottomLeft.getBoundingClientRect();
+  if (b.width && c.left < b.right && c.top < b.bottom) bottomLeft.style.bottom = `${c.height}px`;
+}
+const creditsWatch = new ResizeObserver(clearCredits);
+creditsWatch.observe(credits);
+creditsWatch.observe(bottomLeft);
+map.on('resize', clearCredits);
 setNight(true); // day/night shading is on by default; the radar loads only when asked for

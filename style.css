@@ -394,6 +394,8 @@ a.about-also-item:hover .about-also-name { text-decoration: underline; }
   .modal { padding: 0; place-items: stretch; }
   .modal-dialog { width: 100%; max-height: 100vh; border-radius: 0; border: 0; }
   .about-photo img { height: 220px; border-radius: 0; }
+  /* The pop-up fills the screen and phones have no Esc key: keep ✕ in reach. */
+  .modal-close { position: fixed; }
 }
 
 /* Air quality */
@@ -686,6 +688,9 @@ h3 { font-size: 1rem; margin: 0 0 10px; }
 .hourly-table th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; }
 .hourly-table tbody tr:last-child td { border-bottom: 0; }
 .hourly-table tr.now td { background: var(--warn-bg); }
+/* The time stays in view while the table is swiped sideways (phones). */
+.hourly-table th:first-child, .hourly-table td:first-child { position: sticky; left: 0; z-index: 1; background: var(--panel); }
+.table-hint { margin: -4px 0 8px; color: var(--muted); font-size: 0.82rem; }
 
 /* Mobile: map on top, panel below, hourly view full screen */
 @media (max-width: 800px) {
@@ -694,7 +699,7 @@ h3 { font-size: 1rem; margin: 0 0 10px; }
     grid-template-rows: 45vh auto;
     height: auto;
   }
-  .panel { grid-column: 1; grid-row: 2; border-left: 0; border-top: 1px solid var(--border); overflow: visible; }
+  .panel { grid-column: 1; grid-row: 2; border-left: 0; border-top: 1px solid var(--border); overflow: visible; min-height: 55vh; }
   #content { padding: 16px; }
   .panel-header { padding: 12px 16px; }
   .stats { grid-template-columns: repeat(2, 1fr); }
@@ -702,4 +707,13 @@ h3 { font-size: 1rem; margin: 0 0 10px; }
   .detail { position: fixed; inset: 0; z-index: 2000; }
   .detail-inner { padding: 0 16px 24px; }
   .detail-header h2 { font-size: 1.1rem; }
+}
+
+/* Phones: these follow the rules they override (same specificity, later wins). */
+@media (max-width: 600px) {
+  /* Phones have volume buttons (and iPhones ignore a web page's volume). */
+  .radio-volume { display: none; }
+  /* Less map covered by the radar bar and the credits. */
+  .radar-note { display: none; }
+  .leaflet-control-attribution { font-size: 10px; }
 }

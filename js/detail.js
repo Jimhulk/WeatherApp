@@ -22,6 +22,7 @@ export function openDay(i) {
   renderDetail();
   detail.hidden = false;
   detail.scrollTop = 0;
+  syncTableHint();
   syncSelectedCard();
   detail.querySelector('.detail-close')?.focus({ preventScroll: true });
 }
@@ -393,6 +394,7 @@ export function renderDetail() {
 
       <section class="table-section">
         <h3>Hourly table</h3>
+        <p class="table-hint" hidden>Swipe sideways for wind, humidity, UV and more →</p>
         <div class="table-wrap">
           <table class="hourly-table">
             <thead><tr>
@@ -465,4 +467,14 @@ export function renderDetail() {
       ],
     }));
   }
+  syncTableHint();
+}
+
+// On a narrow screen the hourly table scrolls sideways, and phones hide
+// scrollbars: say so. (Measured, so it only shows when columns are cut off;
+// a hidden view measures 0, so openDay checks again once it is shown.)
+function syncTableHint() {
+  const wrap = detail.querySelector('.table-wrap');
+  const hint = detail.querySelector('.table-hint');
+  if (wrap && hint) hint.hidden = wrap.scrollWidth <= wrap.clientWidth + 1;
 }

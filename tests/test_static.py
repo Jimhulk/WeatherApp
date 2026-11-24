@@ -37,7 +37,9 @@ def run():
 
     # 2. Every CSS class is used by the HTML or the JavaScript.
     classes = set(re.findall(r"\.([a-zA-Z][\w-]*)", css_nocomments))
-    unused_css = sorted(c for c in classes if not re.search(r"(?<![\w-])" + re.escape(c) + r"(?![\w-])", js + html))
+    # (Leaflet's own classes, e.g. leaflet-control-attribution, are styled but set by Leaflet.)
+    unused_css = sorted(c for c in classes if not c.startswith("leaflet-")
+                        and not re.search(r"(?<![\w-])" + re.escape(c) + r"(?![\w-])", js + html))
     check("no unused CSS classes", not unused_css, ", ".join(unused_css) or f"{len(classes)} classes, all used")
 
     # 3. Every CSS custom property that is defined is also used.

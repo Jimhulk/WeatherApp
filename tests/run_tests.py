@@ -1,7 +1,7 @@
 """Run the World Weather test suites.
 
 Usage (from the project folder):
-    python tests/run_tests.py                 quick checks: static, serve, unit, ui
+    python tests/run_tests.py                 quick checks: static, serve, unit, ui, phone
     python tests/run_tests.py --live          + layers, radio, places, features, streams (live services)
     python tests/run_tests.py --sweep         + 100 random locations (takes ~10 minutes)
     python tests/run_tests.py --all           everything
@@ -33,9 +33,11 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 import serve  # noqa: E402
 
-QUICK = ["static", "serve", "unit", "ui"]
+QUICK = ["static", "serve", "unit", "ui", "phone"]
 LIVE = ["layers", "radio", "places", "features", "streams"]
-BROWSER_SUITES = {"unit": 60_000, "ui": 240_000, "layers": 180_000, "radio": 300_000, "places": 600_000, "features": 600_000}
+BROWSER_SUITES = {"unit": 60_000, "ui": 240_000, "phone": 240_000, "layers": 180_000, "radio": 300_000, "places": 600_000, "features": 600_000}
+# Extra page parameters per suite (the phone suite runs at phone size).
+SUITE_PARAMS = {"phone": "&w=390&h=844"}
 BROWSER_CANDIDATES = [
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
@@ -92,7 +94,7 @@ def browser_group(browser, profile, base, suite, budget, extra=""):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("groups", nargs="*", help="static serve unit ui layers radio places features streams sweep")
+    ap.add_argument("groups", nargs="*", help="static serve unit ui phone layers radio places features streams sweep")
     ap.add_argument("--live", action="store_true")
     ap.add_argument("--sweep", action="store_true")
     ap.add_argument("--all", action="store_true")
@@ -128,7 +130,7 @@ def main():
         try:
             for g in browser_groups:
                 if g != "sweep":
-                    results, _ = browser_group(browser, profile, base, g, BROWSER_SUITES[g])
+                    results, _ = browser_group(browser, profile, base, g, BROWSER_SUITES[g], SUITE_PARAMS.get(g, ""))
                     failures += report(g, results)
                     continue
                 lines, results = [], []

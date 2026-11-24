@@ -56,13 +56,13 @@ tests/              automated tests (see below)
 
 | Command | What it runs | Time |
 |---|---|---|
-| `python tests/run_tests.py` | static code checks, server, unit tests, UI tests | ~30 s |
+| `python tests/run_tests.py` | static code checks, server, unit tests, UI tests, phone-size layout | ~30 s |
 | `… --live` | + map layers, radio, known places, natural features, radio streams (live services) | ~5 min |
 | `… --sweep` | + 100 seeded random places through the whole app | ~8 min |
 | `… --all` | everything | ~10 min |
 | `… unit places` | only the named groups | |
 
-The browser tests drive the real app in a headless Edge or Chrome (auto-detected; set `WW_BROWSER` or `--browser` otherwise), with a temporary server and a throwaway browser profile that are removed afterwards. The sweep compares its results with `tests/baselines/sweep-4242.txt` and lists any differences. Live data (Wikipedia, OpenStreetMap, radio stations) changes over time, so review differences and save a new baseline with `--update-baseline` when they're expected.
+The browser tests drive the real app in a headless Edge or Chrome (the phone suite at 390 × 844 px) (auto-detected; set `WW_BROWSER` or `--browser` otherwise), with a temporary server and a throwaway browser profile that are removed afterwards. The sweep compares its results with `tests/baselines/sweep-4242.txt` and lists any differences. Live data (Wikipedia, OpenStreetMap, radio stations) changes over time, so review differences and save a new baseline with `--update-baseline` when they're expected.
 
 ## Stack
 
