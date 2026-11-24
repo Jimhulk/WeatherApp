@@ -8,7 +8,7 @@ The app also works out what is physically at the spot (an island, lake, sea, gla
 
 Press **Listen to local radio** to hear live radio from around the spot you picked (within 50 km, else 250 km, else the country's most popular stations). The player docks at the bottom of the panel and keeps playing while you explore the map; it has play/pause, next station, volume and a station list. Only encrypted https streams are used, and a station that won't play is skipped automatically.
 
-Two map layers can be switched on in the top-right corner: **Day / night** shades the half of the Earth where it is currently night (calculated from the sun's position, on by default), and **Rain radar** shows the last two hours of radar in 10-minute steps, with a play button. Radar only exists where countries operate weather radars, and its detail stops at regional zoom (closer in, it is enlarged).
+Three map buttons sit in the top-right corner: **Day / night** shades the half of the Earth where it is currently night (calculated from the sun's position, on by default); **Rain radar** shows the last two hours of radar in 10-minute steps, with a play button (radar only exists where countries operate weather radars, and its detail stops at regional zoom; closer in, it is enlarged); and **Satellite** swaps the street map for satellite imagery with place names on top. Satellite close-ups go furthest in cities; over ice sheets, open ocean and remote land the sharpest available picture is shown enlarged rather than Esri's grey "not available" tile.
 
 How precise a click is depends on the map zoom: zoomed out, a click resolves to the city or area; zoomed in (where village names appear), it resolves to the village or neighbourhood, and "About this place" falls back to the wider area when the exact spot has no article.
 
@@ -32,7 +32,8 @@ js/
   main.js           entry point: loads a clicked place, wires everything together
   state.js          shared state: the loaded place and the open day
   map.js            the map and the clicked-spot marker
-  layers.js         day/night shading and rain radar, with their controls
+  layers.js         day/night shading and rain radar, with the map's buttons
+  satellite.js      satellite imagery and place-name labels (Esri)
   panel.js          side panel: current weather, air quality, 7-day forecast
   detail.js         hourly view of one day: highlights, charts, table
   about.js          "About this place" pop-up
@@ -66,6 +67,7 @@ The browser tests drive the real app in a headless Edge or Chrome (auto-detected
 ## Stack
 
 - [Leaflet](https://leafletjs.com/) + OpenStreetMap tiles for the map
+- [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) and Esri's place-name labels for the satellite view (free with the credit shown on the map)
 - [Open-Meteo](https://open-meteo.com/) for weather and air-quality data
 - [RainViewer](https://www.rainviewer.com/) for the rain radar layer
 - [Radio Browser](https://www.radio-browser.info/) for the local radio stations

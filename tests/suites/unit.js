@@ -201,6 +201,16 @@ T.suite(async (T) => {
     T.eq(area('+5', 'Q11573'), undefined, 'not an area unit');
   });
 
+  await T.test('satellite: enlarging a lower-zoom tile to stand in for a missing one', () => {
+    T.eq(JSON.stringify(P.ancestorCrop(19, 202285, 296697, 0)), JSON.stringify({ z: 19, y: 202285, x: 296697, size: 256, offsetX: -0, offsetY: -0 }), 'k=0: the tile itself');
+    const c = P.ancestorCrop(16, 5 * 8 + 3, 7 * 8 + 6, 3); // 3 levels up: 8x larger
+    T.eq(c.z, 13); T.eq(c.y, 5); T.eq(c.x, 7);
+    T.eq(c.size, 2048, 'drawn 8 times larger');
+    T.eq(c.offsetX, -6 * 256, 'shifted to the 7th of 8 columns');
+    T.eq(c.offsetY, -3 * 256, 'shifted to the 4th of 8 rows');
+    T.eq(P.ancestorCrop(1, 1, 0, 1).size, 512);
+  });
+
   await T.test('radio: only https, non-HLS, natively playable stations', () => {
     const ok = { lastcheckok: 1, hls: 0, codec: 'MP3', url_resolved: 'https://example.org/stream' };
     T.assert(P.playableStation(ok), 'a normal https MP3 station is playable');

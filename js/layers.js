@@ -1,6 +1,7 @@
 // Map layers: day/night shading and the rain radar, with their controls.
 /* global L */
 import { map } from './map.js';
+import { setSatellite } from './satellite.js';
 
 // Panes keep the stacking order: map tiles < night shade < radar < markers.
 // Neither pane takes mouse events, so map clicks pass straight through.
@@ -135,14 +136,16 @@ export async function setRadar(on) {
 }
 
 // ---------- Controls ----------
-// The two layer toggles (top right) and the radar bar (bottom left).
+// The layer toggles (top right) and the radar bar (bottom left). No memory:
+// every visit starts on the street map with day/night shading.
 const LayerToggles = L.Control.extend({
   options: { position: 'topright' },
   onAdd() {
     const el = L.DomUtil.create('div', 'map-toggles');
     el.innerHTML = `
       <button type="button" data-layer="night" aria-pressed="true" title="Shade the half of the Earth where it is night">🌗 Day / night</button>
-      <button type="button" data-layer="radar" aria-pressed="false" title="Rain radar for the past 2 hours">🌧️ Rain radar</button>`;
+      <button type="button" data-layer="radar" aria-pressed="false" title="Rain radar for the past 2 hours">🌧️ Rain radar</button>
+      <button type="button" data-layer="satellite" aria-pressed="false" title="Satellite imagery with place names">🛰️ Satellite</button>`;
     L.DomEvent.disableClickPropagation(el);
     el.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-layer]');
@@ -150,6 +153,7 @@ const LayerToggles = L.Control.extend({
       const on = btn.getAttribute('aria-pressed') !== 'true';
       btn.setAttribute('aria-pressed', String(on));
       if (btn.dataset.layer === 'night') setNight(on);
+      else if (btn.dataset.layer === 'satellite') setSatellite(on);
       else setRadar(on);
     });
     return el;

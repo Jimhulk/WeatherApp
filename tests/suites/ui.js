@@ -11,6 +11,8 @@ T.suite(async (T) => {
     T.assert(D().getElementById('radio').hidden, 'radio player hidden');
     T.eq(D().querySelector('[data-layer=night]').getAttribute('aria-pressed'), 'true');
     T.eq(D().querySelector('[data-layer=radar]').getAttribute('aria-pressed'), 'false');
+    T.eq(D().querySelector('[data-layer=satellite]').getAttribute('aria-pressed'), 'false', 'starts on the street map');
+    T.assert(A.map.hasLayer(A.streetLayer) && !A.map.hasLayer(A.satelliteLayer), 'street map shown');
   });
 
   await T.test('loading a place fills the panel (Athens)', async () => {

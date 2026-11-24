@@ -11,7 +11,8 @@ import { fetchWeather } from './weather-api.js';
 import { fetchAirQuality, aqiBand, pollenLevel, airSeries, dailyWorstAqi } from './air.js';
 import { fetchPlace, placeTags, lookupZoomFor, extentKm } from './geocode.js';
 import { fetchAbout, bestClaim, entityFacts, alsoList } from './wiki.js';
-import { map, onMapClick } from './map.js';
+import { map, onMapClick, streetLayer } from './map.js';
+import { setSatellite, satelliteLayer, labelsLayer, ancestorCrop } from './satellite.js';
 import { nightPolygon, setNight, setRadar, radar, radarBar } from './layers.js';
 import { fetchFeature, featureLabel, inGeometry, distanceToLineM } from './features.js';
 import { content, render, renderPlaceName, showLoading, showLoadError, dailyMeans } from './panel.js';
@@ -116,11 +117,11 @@ window.WorldWeatherTest = {
   get state() { return app.state; },
   get selectedDay() { return app.selectedDay; },
   get units() { return getUnits(); },
-  map, radar, radarBar, radioAudio, radioState, radioEl, aboutCache, RADIO_CODECS,
+  map, streetLayer, satelliteLayer, labelsLayer, radar, radarBar, radioAudio, radioState, radioEl, aboutCache, RADIO_CODECS,
   loadLocation, render, openDay, closeDay, renderDetail, openAbout, closeAbout,
-  fetchPlace, fetchFeature, fetchAbout, findStations, listenHere, setNight, setRadar, nightPolygon,
+  fetchPlace, fetchFeature, fetchAbout, findStations, listenHere, setNight, setRadar, setSatellite, nightPolygon,
   pure: {
-    inGeometry, distanceToLineM, featureLabel, extentKm, alsoList,
+    inGeometry, distanceToLineM, featureLabel, extentKm, alsoList, ancestorCrop,
     weatherInfo, conv, unit, fmt, missing, round1, round2, compass, escapeHtml, hourOf, timeOf,
     sunInfo, parseDate, aqiBand, pollenLevel, airSeries, dailyWorstAqi, dailyMeans, rangeText,
     argMax, argMin, sum, avg, normName, coreName, distanceM, bestClaim, entityFacts, placeTags,
