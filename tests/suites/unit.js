@@ -300,6 +300,32 @@ T.suite(async (T) => {
     T.eq(P.distanceText(170, false), '0.1 mi', 'from a tenth of a mile: miles');
   });
 
+  await T.test('videos: the name people film (city, village, surprise, island), never open water', () => {
+    const V = P.videoPlace;
+    T.eq(V({ geo: { inCity: true, parentNames: ['Athens'], place: { type: 'suburb', name: 'Kolonaki' }, country: 'Greece' } }), 'Athens, Greece', 'a district click: the city');
+    T.eq(V({ geo: { place: { type: 'village', name: 'Achladokampos' }, country: 'Greece' } }), 'Achladokampos, Greece', 'a village');
+    T.eq(V({ surprise: { title: 'Necker Island (British Virgin Islands)' }, geo: { country: 'British Virgin Islands' } }),
+      'Necker Island, British Virgin Islands', 'a surprise, without its "(…)"');
+    T.eq(V({ geo: { place: { type: 'county', name: 'Taymyrsky District' }, country: 'Russia' }, feature: { name: 'October Revolution Island' } }),
+      'October Revolution Island, Russia', 'an island rather than its district');
+    T.eq(V({ geo: null, feature: { name: 'Kara Sea', water: true, type: 'sea' } }), null, 'open sea: no videos');
+    T.eq(V({ geo: { country: 'Canada' }, feature: { name: 'Gulf of Boothia', water: true, type: 'bay' } }), null, 'a bay outside a town: none');
+    T.eq(V({ geo: { place: { type: 'town', name: 'Thonon-les-Bains' }, country: 'France' }, feature: { name: 'Lake Geneva', water: true, type: 'lake', qid: 'Q6403' } }),
+      'Lake Geneva, France', 'a well-known lake: lakeside walks and drives');
+    T.eq(V({ geo: { place: { type: 'island', name: 'Tikopia' }, country: 'Solomon Islands' }, feature: { name: 'Te Roto', water: true, type: 'lake' } }),
+      'Tikopia, Solomon Islands', 'a small lake without an article: the place around it');
+    T.eq(V({ geo: { inSettlement: true, inCity: true, parentNames: ['Geneva'], country: 'Switzerland' }, feature: { name: 'Lake Geneva', water: true, type: 'lake', qid: 'Q6403' } }),
+      'Geneva, Switzerland', 'a lake inside a city: the city');
+    T.eq(V({ geo: { inSettlement: true, place: { type: 'village', name: 'Merikarvia' }, country: 'Finland' }, feature: { name: 'Gulf of Bothnia', water: true, type: 'bay' } }),
+      'Merikarvia, Finland', 'the sea inside a town boundary: the town');
+    T.eq(V({ geo: { place: { type: 'city', name: 'Monaco' }, country: 'Monaco' } }), 'Monaco', 'the country is not repeated');
+    T.eq(V({ geo: null, place: null }), null, 'no name at all');
+    const s = P.videoSearch({ geo: { place: { type: 'city', name: 'Tōkyō & Co' }, country: 'Japan' } });
+    T.eq(s.place, 'Tōkyō & Co, Japan');
+    T.eq(s.walk, 'https://www.youtube.com/results?search_query=' + encodeURIComponent('Tōkyō & Co Japan 4K walking tour'));
+    T.eq(s.drive, 'https://www.youtube.com/results?search_query=' + encodeURIComponent('Tōkyō & Co Japan 4K drive'));
+  });
+
   await T.test('radio: only https, non-HLS, natively playable stations', () => {
     const ok = { lastcheckok: 1, hls: 0, codec: 'MP3', url_resolved: 'https://example.org/stream' };
     T.assert(P.playableStation(ok), 'a normal https MP3 station is playable');

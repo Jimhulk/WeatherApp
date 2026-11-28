@@ -14,6 +14,7 @@ import { fetchAbout, bestClaim, entityFacts, alsoList, pickNearby } from './wiki
 import { map, onMapClick, streetLayer, placeMarker, markerLatLng } from './map.js';
 import { addSurpriseButton, findSurprise, showOnMap, pickKind, SURPRISE_KINDS, FALLBACK_PLACES } from './surprise.js';
 import { hashToSpot, spotToHash, showInAddress, copyLink } from './link.js';
+import { videoPlace, videoSearch } from './videos.js';
 import { setSatellite, satelliteLayer, labelsLayer, ancestorCrop } from './satellite.js';
 import { setClouds, cloudsLayer, cloudsBar, cloudsDate, cloudDates, dayLabel, clearNoData, cloudOpacity } from './clouds.js';
 import { nightPolygon, setNight, setRadar, radar, radarBar } from './layers.js';
@@ -172,7 +173,7 @@ window.WorldWeatherTest = {
   fetchPlace, fetchFeature, fetchAbout, findStations, listenHere, setNight, setRadar, setSatellite, setClouds, nightPolygon,
   pure: {
     inGeometry, distanceToLineM, featureLabel, extentKm, alsoList, ancestorCrop, pickKind, SURPRISE_KINDS, FALLBACK_PLACES,
-    hashToSpot, spotToHash, cloudDates, dayLabel, clearNoData, cloudOpacity, pickNearby, distanceText,
+    hashToSpot, spotToHash, cloudDates, dayLabel, clearNoData, cloudOpacity, pickNearby, distanceText, videoPlace, videoSearch,
     weatherInfo, conv, unit, fmt, missing, round1, round2, compass, escapeHtml, hourOf, timeOf,
     sunInfo, parseDate, aqiBand, pollenLevel, airSeries, dailyWorstAqi, dailyMeans, rangeText,
     argMax, argMin, sum, avg, normName, coreName, distanceM, bestClaim, entityFacts, placeTags,

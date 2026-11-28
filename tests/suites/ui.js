@@ -360,6 +360,19 @@ T.suite(async (T) => {
     }
   });
 
+  await T.test('Videos of the place: YouTube searches for walks and drives; none over open water', async () => {
+    await A.loadLocation(37.9787, 23.743, 14); // Kolonaki, Athens
+    T.assert(await loaded(), 'Athens did not load');
+    T.assert(/Videos of Athens, Greece/.test(T.text('#content .video-links')), T.text('#content .video-links'));
+    const [walk, drive] = [...D().querySelectorAll('#content .video-links a')];
+    T.eq(decodeURIComponent(new URL(walk.href).searchParams.get('search_query')), 'Athens Greece 4K walking tour');
+    T.eq(decodeURIComponent(new URL(drive.href).searchParams.get('search_query')), 'Athens Greece 4K drive');
+    T.assert([walk, drive].every((a) => a.target === '_blank' && /noopener/.test(a.rel) && /noreferrer/.test(a.rel)), 'new tab, no referrer');
+    T.assert([walk, drive].every((a) => a.href.startsWith('https://www.youtube.com/results?')), 'YouTube searches');
+    await A.loadLocation(-30, -140, 10); // the South Pacific: known as water once the sea lookup is done
+    T.assert(D().querySelector('#content .video-links')?.hidden, 'no videos over open water');
+  });
+
   await T.test('map clicks load a place; zoomed in resolves to village level', async () => {
     const L = T.win.L;
     A.map.setView([37.51, 22.57], 7);

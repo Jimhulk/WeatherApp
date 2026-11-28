@@ -4,6 +4,7 @@ import { missing, round1, escapeHtml, timeOf, parseDate, sunInfo } from './util.
 import { fmt, compass, windArrow } from './format.js';
 import { weatherInfo, FREEZING_CODES } from './weather-codes.js';
 import { aqiBand, aqiBadge, dailyWorstAqi } from './air.js';
+import { videoSearch } from './videos.js';
 
 export const content = document.getElementById('content');
 
@@ -102,6 +103,7 @@ export function render() {
         <button type="button" class="about-btn" id="listen-btn">📻 Listen to local radio</button>
         <button type="button" class="about-btn" id="share-btn" title="Copy a link that opens this spot">🔗 Copy link</button>
       </div>
+      ${videoLinks(state)}
     </div>
 
     <div class="current">
@@ -154,11 +156,25 @@ function surpriseNote({ title, what }) {
     <span class="muted">· a random ${escapeHtml(what)}</span></div>`;
 }
 
-// Update just the place name (it can sharpen after the panel is drawn, once
-// the feature at the spot is known), keeping scroll position and focus.
+// "🎥 Videos of Athens, Greece: Walking tour · Driving" (YouTube searches), or
+// an empty placeholder where videos make no sense (open water).
+function videoLinks(state) {
+  const v = videoSearch(state);
+  if (!v) return '<div class="video-links" hidden></div>';
+  const link = (href, text) => `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+  return `<div class="video-links">🎥 Videos of <strong>${escapeHtml(v.place)}</strong>:
+    ${link(v.walk, 'Walking tour')} · ${link(v.drive, 'Driving')}</div>`;
+}
+
+// Update just the place name and what depends on it (it can sharpen after the
+// panel is drawn, once the feature at the spot is known), keeping scroll
+// position and focus.
 export function renderPlaceName() {
+  if (!app.state) return;
   const h = content.querySelector('.place h2');
-  if (h && app.state) h.textContent = placeTitle(app.state);
+  if (h) h.textContent = placeTitle(app.state);
+  const videos = content.querySelector('.video-links');
+  if (videos) videos.outerHTML = videoLinks(app.state);
 }
 
 // Highlight the card of the day open in the hourly view.

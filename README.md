@@ -10,6 +10,8 @@ The app also works out what is physically at the spot (an island, lake, sea, gla
 
 Press **🎲 Surprise me** (top left of the map) to fly to a random real place that has a Wikipedia article: a village, island, volcano, glacier, lake, waterfall, ancient site, cave, lighthouse… anywhere on Earth. The panel says what it is ("🎲 Surprise: Mount Akutan · a random mountain"), and **About this place** opens on its article. If Wikipedia can't be reached, it picks one of a dozen well-known places instead.
 
+Under the buttons, **🎥 Videos of …** links to YouTube searches for walking tours and drives filmed there ("Athens Greece 4K walking tour"), for a look at the place at street level. It names the city when you click inside one, a Surprise place by its own name, an island rather than its district, and is hidden over open water. These are plain links: nothing from YouTube is loaded until you click.
+
 Every spot you open is kept in the page address (e.g. `…/#lat=79.4000&lon=97.0000&z=10`), so a bookmark or a link opens it again at the same zoom, with the same detail; **🔗 Copy link** copies it. Surprise places keep their article in the link too. Units, theme and map layers are not stored. (The link points wherever the app runs: on your own PC it only works there.)
 
 Press **Listen to local radio** to hear live radio from around the spot you picked (within 50 km, else 250 km, else the country's most popular stations). The player docks at the bottom of the panel and keeps playing while you explore the map; it has play/pause, next station, volume and a station list. Only encrypted https streams are used, and a station that won't play is skipped automatically.
@@ -45,6 +47,7 @@ js/
   clouds.js         NASA's daily satellite photo (real clouds), with its date bar
   surprise.js       "Surprise me": a random place with a Wikipedia article
   link.js           shareable links: the spot in the page address, Copy link
+  videos.js         "Videos of …": YouTube searches for walks and drives there
   panel.js          side panel: current weather, air quality, 7-day forecast
   detail.js         hourly view of one day: highlights, charts, table
   about.js          "About this place" pop-up

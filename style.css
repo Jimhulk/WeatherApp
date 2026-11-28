@@ -249,6 +249,8 @@ html, body {
 .place h2 { margin: 0; font-size: 1.3rem; }
 .place .coords { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
 .surprise-note { margin-top: 6px; font-size: 0.9rem; }
+.video-links { margin-top: 8px; font-size: 0.88rem; color: var(--muted); }
+.video-links strong { color: var(--text); font-weight: 600; }
 .busy-note {
   margin-top: 8px;
   padding: 8px 10px;
