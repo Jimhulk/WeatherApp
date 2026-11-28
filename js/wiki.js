@@ -330,18 +330,14 @@ async function featureChoice(lat, lon, geo, feature, nearbyHits, ownArticle) {
   };
 }
 
-// Decide which article describes the clicked spot: the natural feature there
-// (see featureChoice), else the address's article (addressArticle). Whichever
-// doesn't win stays one click away. `prefer` ({ lang, title }) is an article
-// already known to be the answer ("Surprise me" sent the user to it): it comes
-// first, and what the spot itself turned out to be goes under "also".
-async function chooseArticle(lat, lon, geo, feature, prefer = null) {
-  const cc = geo?.cc;
-  const langs = ['en', ...localLangs(geo?.place, cc)].filter((l, i, arr) => arr.indexOf(l) === i);
+// The Wikipedia languages tried for a spot: English, then the local ones.
+const aboutLangs = (geo) => ['en', ...localLangs(geo?.place, geo?.cc)].filter((l, i, arr) => arr.indexOf(l) === i);
 
-  // Nearby articles (10 km), fetched once and reused by several steps.
+// Articles within 10 km (Wikipedia's limit), in the first of `langs` that has
+// any; fetched once and shared by the article choice and the "Nearby" list.
+function nearbyFetcher(lat, lon, langs) {
   let nearby;
-  const nearbyHits = async () => {
+  return async () => {
     if (nearby) return nearby;
     nearby = [];
     for (const lang of langs) {
@@ -353,6 +349,54 @@ async function chooseArticle(lat, lon, geo, feature, prefer = null) {
     }
     return nearby;
   };
+}
+
+// "Nearby on Wikipedia": the nearest articles, minus those already on the card
+// (`exclude` titles) and minus what isn't a place to visit: events ("2017
+// Times Square car attack"), countries and regions pinned to one point
+// ("Despotate of the Morea", "Syr-Darya Oblast" 276 m from central Tashkent).
+const NEARBY_MAX = 8;
+const NOT_A_PLACE = /^(country|event|adm)/;
+export function pickNearby(hits, exclude = []) {
+  const skip = new Set(exclude.filter(Boolean));
+  const out = [];
+  for (const h of [...hits].sort((a, b) => a.dist - b.dist)) {
+    if (skip.has(h.title) || NOT_A_PLACE.test(h.type || '') || Number.parseFloat(h.dim) > 50000) continue;
+    skip.add(h.title);
+    out.push(h);
+    if (out.length >= NEARBY_MAX) break;
+  }
+  return out;
+}
+
+// The picked places with a one-line description and a small photo (one
+// request). Supplementary: if it fails, the list shows without them.
+async function nearbyPlaces(nearbyHits, exclude) {
+  const picked = pickNearby(await nearbyHits(), exclude);
+  if (!picked.length) return [];
+  const j = await wikiApi(picked[0].lang, {
+    action: 'query', prop: 'description|pageimages', piprop: 'thumbnail', pithumbsize: '120',
+    titles: picked.map((h) => h.title).join('|'),
+  }).catch(() => null);
+  const renamed = new Map((j?.query?.normalized || []).map((n) => [n.from, n.to]));
+  const pages = new Map((j?.query?.pages || []).map((p) => [p.title, p]));
+  return picked.map((h) => {
+    const page = pages.get(renamed.get(h.title) || h.title);
+    return {
+      title: h.title, lang: h.lang, dist: h.dist, lat: h.lat, lon: h.lon,
+      description: page?.description || '', thumb: page?.thumbnail?.source || null,
+    };
+  });
+}
+
+// Decide which article describes the clicked spot: the natural feature there
+// (see featureChoice), else the address's article (addressArticle). Whichever
+// doesn't win stays one click away. `prefer` ({ lang, title }) is an article
+// already known to be the answer ("Surprise me" sent the user to it): it comes
+// first, and what the spot itself turned out to be goes under "also".
+async function chooseArticle(lat, lon, geo, feature, prefer, nearbyHits) {
+  const cc = geo?.cc;
+  const langs = aboutLangs(geo);
   // The address's own place article, looked up once.
   let own;
   const ownArticle = () => (own ||= articleForPlace(geo.place, cc, lat, lon));
@@ -488,7 +532,8 @@ async function imageCredit(lang, file) {
 // `feature` is fetchFeature's result for the spot (or a promise of it), if any;
 // `prefer` an article to show first (see chooseArticle).
 export async function fetchAbout(lat, lon, geo, feature = null, prefer = null) {
-  const pick = await chooseArticle(lat, lon, geo, await feature, prefer);
+  const nearbyHits = nearbyFetcher(lat, lon, aboutLangs(geo));
+  const pick = await chooseArticle(lat, lon, geo, await feature, prefer, nearbyHits);
   if (!pick) return null;
 
   // A local-language pick may have an English version the earlier steps
@@ -527,7 +572,12 @@ export async function fetchAbout(lat, lon, geo, feature = null, prefer = null) {
     file = facts.image;
     src = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=1000`;
   }
-  const credit = file ? await imageCredit(pick.lang, file) : null;
+  // Nearby places, minus everything the card already shows.
+  const onCard = [page.title, pick.title, pick.sub?.title, pick.context?.article?.title, ...(pick.also || []).map((a) => a.article?.title)];
+  const [credit, nearby] = await Promise.all([
+    file ? imageCredit(pick.lang, file) : null,
+    nearbyPlaces(nearbyHits, onCard),
+  ]);
 
   return {
     title: page.title,
@@ -559,5 +609,6 @@ export async function fetchAbout(lat, lon, geo, feature = null, prefer = null) {
       .filter(Boolean),
     photo: src ? { src, credit } : null,
     facts,
+    nearby, // [{ title, lang, dist, lat, lon, description, thumb }], nearest first
   };
 }

@@ -294,6 +294,72 @@ T.suite(async (T) => {
     });
   });
 
+  await T.test('About lists nearby places from Wikipedia; "Show on map" goes there', async () => {
+    await A.loadLocation(37.9757, 23.7339, 14); // Syntagma, Athens
+    T.assert(await loaded(), 'Athens did not load');
+    A.openAbout();
+    const st = A.state;
+    await A.aboutCache.get(`${st.lat.toFixed(4)},${st.lon.toFixed(4)},${st.geo?.zoom}`)?.catch(() => null);
+    T.assert(await T.waitFor(() => D().querySelector('#about .about-nearby'), 10000), 'no nearby section');
+    const title = T.text('#about h2');
+    const rows = [...D().querySelectorAll('#about .nearby-item')];
+    T.assert(rows.length >= 3 && rows.length <= 8, `${rows.length} nearby places`);
+    const names = rows.map((r) => r.querySelector('a').textContent);
+    T.assert(!names.includes(title), 'the main article is not repeated');
+    T.assert(rows.every((r) => /^https:\/\/en\.wikipedia\.org\/wiki\//.test(r.querySelector('a').href)), 'rows link to articles');
+    const metres = rows.map((r) => {
+      const [, n, u] = /· ([\d.]+) (m|km)/.exec(r.textContent);
+      return Number(n) * (u === 'km' ? 1000 : 1);
+    });
+    T.assert(metres.every((m, i) => i === 0 || m >= metres[i - 1]), `nearest first: ${metres}`);
+    // °F: the distances switch to feet / miles.
+    T.click('.unit-toggle [data-units="imperial"]');
+    await T.wait(100);
+    T.assert(/ (ft|mi)/.test(T.text('#about .nearby-item')), 'imperial distances');
+    T.click('.unit-toggle [data-units="metric"]');
+    await T.wait(100);
+    // Show on map: About closes, the pin moves there and the place loads.
+    // (The unit toggle redrew the pop-up: look the rows up again.)
+    const fresh = [...D().querySelectorAll('#about .nearby-item')];
+    const btn = fresh[fresh.length - 1].querySelector('[data-goto]');
+    const target = [Number(btn.dataset.lat), Number(btn.dataset.lon)];
+    btn.click();
+    T.assert(D().getElementById('about').hidden, 'About closed');
+    T.assert(await T.waitFor(() => A.state && Math.abs(A.state.lat - target[0]) < 1e-9 && D().querySelectorAll('#content .day').length === 7, 30000), 'the place did not load');
+    const pin = A.markerLatLng();
+    T.assert(pin && Math.abs(pin.lat - target[0]) < 1e-9 && Math.abs(pin.lng - target[1]) < 1e-9, 'pinned there');
+    T.assert(A.map.getZoom() >= 15 && A.state.lookupZoom === 14, 'at street zoom, village-level detail');
+    return `${names.slice(0, 3).join(', ')}… → ${A.state.place}`;
+  });
+
+  await T.test('nearby list: names shown as text, a placeholder when there is no photo', async () => {
+    const s = A.state;
+    const key = `${s.lat.toFixed(4)},${s.lon.toFixed(4)},${s.geo?.zoom}`;
+    A.aboutCache.set(key, Promise.resolve({
+      title: 'Somewhere', url: 'https://en.wikipedia.org/wiki/Athens', lang: 'en', kind: 'place',
+      paragraphs: ['Text.'], photo: null, facts: {}, also: [], context: null,
+      nearby: [
+        { title: 'Tom <b>& Jerry</b>', lang: 'en', dist: 120, lat: 1, lon: 2, description: '<img src=x onerror=alert(1)>', thumb: null },
+        { title: 'Lake', lang: 'de', dist: 2500, lat: 3, lon: 4, description: '', thumb: 'https://upload.wikimedia.org/x.jpg' },
+      ],
+    }));
+    try {
+      A.openAbout();
+      await T.waitFor(() => D().querySelector('#about .about-nearby'), 5000);
+      const rows = [...D().querySelectorAll('#about .nearby-item')];
+      T.eq(rows[0].querySelector('a').textContent, 'Tom <b>& Jerry</b>', 'title as text');
+      T.eq(rows[0].querySelector('.nearby-desc').textContent, '<img src=x onerror=alert(1)>', 'description as text');
+      T.assert(!D().querySelector('#about .nearby-desc img'), 'no HTML injected');
+      T.eq(rows[0].querySelector('.nearby-thumb').tagName, 'SPAN', 'no photo: placeholder');
+      T.eq(rows[1].querySelector('img.nearby-thumb').getAttribute('src'), 'https://upload.wikimedia.org/x.jpg');
+      T.assert(rows[1].querySelector('a').href.startsWith('https://de.wikipedia.org/wiki/'), 'its own language');
+      T.assert(!rows[1].querySelector('.nearby-desc'), 'no empty description line');
+    } finally {
+      A.closeAbout();
+      A.aboutCache.delete(key);
+    }
+  });
+
   await T.test('map clicks load a place; zoomed in resolves to village level', async () => {
     const L = T.win.L;
     A.map.setView([37.51, 22.57], 7);

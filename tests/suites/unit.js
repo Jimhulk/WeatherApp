@@ -272,6 +272,34 @@ T.suite(async (T) => {
     T.near(P.cloudOpacity(19), 0.35, 1e-9);
   });
 
+  await T.test('nearby places: nearest first, no events/countries/regions, nothing already on the card, at most 8', () => {
+    const hit = (title, dist, extra = {}) => ({ title, dist, lang: 'en', lat: 0, lon: 0, ...extra });
+    const hits = [
+      hit('Hellenic Parliament', 271), hit('Syntagma Square', 74), hit('Athens', 30),
+      hit('2017 Times Square car attack', 6, { type: 'event' }),
+      hit('Despotate of the Morea', 500, { type: 'country' }),
+      hit('Attica', 800, { type: 'adm1st' }),
+      hit('Syr-Darya Oblast', 276, { dim: '1000000' }),
+      hit('Syntagma Square', 74), // the same article twice
+    ];
+    const names = P.pickNearby(hits, ['Athens', null]).map((h) => h.title);
+    T.eq(JSON.stringify(names), JSON.stringify(['Syntagma Square', 'Hellenic Parliament']));
+    const many = Array.from({ length: 12 }, (_, i) => hit(`Place ${i}`, 100 * (12 - i)));
+    const eight = P.pickNearby(many);
+    T.eq(eight.length, 8, 'at most 8');
+    T.assert(eight.every((h, i) => i === 0 || h.dist >= eight[i - 1].dist), 'nearest first');
+    T.eq(P.pickNearby([]).length, 0);
+  });
+
+  await T.test('distances for people: m/km, or ft/mi', () => {
+    T.eq(P.distanceText(74), '74 m');
+    T.eq(P.distanceText(1234), '1.2 km');
+    T.eq(P.distanceText(74, false), '240 ft', 'short: feet, to 10 ft');
+    T.eq(P.distanceText(1609.344 * 3.26, false), '3.3 mi');
+    T.eq(P.distanceText(150, false), '490 ft', '150 m is under a tenth of a mile');
+    T.eq(P.distanceText(170, false), '0.1 mi', 'from a tenth of a mile: miles');
+  });
+
   await T.test('radio: only https, non-HLS, natively playable stations', () => {
     const ok = { lastcheckok: 1, hls: 0, codec: 'MP3', url_resolved: 'https://example.org/stream' };
     T.assert(P.playableStation(ok), 'a normal https MP3 station is playable');

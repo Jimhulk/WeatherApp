@@ -46,6 +46,11 @@ T.suite(async (T) => {
       title: 'A long article', url: 'https://en.wikipedia.org/wiki/Athens', lang: 'en', kind: 'place',
       // (About shortens its text, but always shows the first paragraph whole.)
       paragraphs: ['A long paragraph. '.repeat(150)], photo: null, facts: {}, also: [], context: null,
+      nearby: [
+        { title: 'Monument to the Unknown Soldier and Very Long Name Indeed', lang: 'en', dist: 120, lat: 1, lon: 2,
+          description: 'A_very_long_unbroken_description_word_that_must_not_push_the_layout_wider_than_the_screen', thumb: null },
+        { title: 'Lake', lang: 'en', dist: 2500, lat: 3, lon: 4, description: 'Lake in Greece', thumb: null },
+      ],
     }));
     try {
       A.openAbout();

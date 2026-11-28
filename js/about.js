@@ -1,6 +1,6 @@
 // The "About this place" pop-up (data comes from wiki.js, loaded on demand).
 import { app } from './state.js';
-import { missing, round1, escapeHtml, languageName } from './util.js';
+import { missing, round1, escapeHtml, languageName, distanceText } from './util.js';
 import { isMetric } from './format.js';
 import { fetchAbout } from './wiki.js';
 
@@ -89,6 +89,27 @@ function alsoCard(also) {
     </div>`;
 }
 
+// "Nearby on Wikipedia": what else is around the spot, nearest first; each
+// links to its article and can be shown on the map.
+function nearbySection(places) {
+  const rows = places.map((p) => `
+    <li class="nearby-item">
+      ${p.thumb ? `<img class="nearby-thumb" src="${escapeHtml(p.thumb)}" alt="" loading="lazy">` : '<span class="nearby-thumb" aria-hidden="true">📍</span>'}
+      <div class="nearby-text">
+        <a href="${escapeHtml(wikiHref(p))}" target="_blank" rel="noopener">${escapeHtml(p.title)}</a>
+        <span class="muted">· ${distanceText(p.dist, isMetric())}</span>
+        ${p.description ? `<div class="nearby-desc">${escapeHtml(p.description)}</div>` : ''}
+      </div>
+      <button type="button" class="nearby-go" data-goto data-lat="${Number(p.lat)}" data-lon="${Number(p.lon)}"
+        title="Move the pin there">Show on map</button>
+    </li>`).join('');
+  return `
+    <section class="about-nearby">
+      <h3>📍 Nearby on Wikipedia</h3>
+      <ul>${rows}</ul>
+    </section>`;
+}
+
 // 14204 -> "14,204 km²"; small areas keep a decimal ("3.2 km²").
 function areaText(km2) {
   const v = isMetric() ? km2 : km2 / 2.589988;
@@ -114,7 +135,7 @@ function renderAbout() {
   }
 
   const tags = [];
-  if (r.kind === 'nearby') tags.push(`📍 Nearby · ${r.dist < 1000 ? `${Math.round(r.dist)} m` : `${round1(r.dist / 1000)} km`} away`);
+  if (r.kind === 'nearby') tags.push(`📍 Nearby · ${distanceText(r.dist, isMetric())} away`);
   if (r.kind === 'wider') tags.push(`🔎 No article for ${escapeHtml(r.narrowName || 'this spot')} · showing the wider area`);
   if (r.kind === 'region') tags.push(`🗺️ Nothing more specific found · showing the ${r.regionType === 'country' ? 'country' : 'region'}`);
   if (r.kind === 'city' && r.subName) tags.push(`📍 You clicked in ${escapeHtml(r.subName)}${readAbout(r.sub)}`);
@@ -162,6 +183,7 @@ function renderAbout() {
       ${r.also.length ? alsoCard(r.also) : ''}
       <div class="about-text" lang="${escapeHtml(r.lang)}">${paras.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}</div>
       ${factTiles.length ? `<div class="stats about-facts">${factTiles.join('')}</div>` : ''}
+      ${r.nearby?.length ? nearbySection(r.nearby) : ''}
       <div class="about-footer">
         <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener">Read more on Wikipedia →</a>
         <span class="muted">Text from Wikipedia, CC BY-SA</span>
@@ -171,7 +193,16 @@ function renderAbout() {
   aboutDialog.querySelector('.about-photo img')?.addEventListener('error', (e) => e.target.closest('.about-photo').remove());
 }
 
+// "Show on map" hands the place to main.js, which moves the pin and loads it.
+let showOnMapHandler = null;
+export const onShowOnMap = (fn) => { showOnMapHandler = fn; };
+
 aboutModal.addEventListener('click', (e) => {
+  const go = e.target.closest('[data-goto]');
   if (e.target.closest('[data-close]')) closeAbout();
   else if (e.target.closest('[data-retry]')) openAbout();
+  else if (go && showOnMapHandler) {
+    closeAbout();
+    showOnMapHandler(Number(go.dataset.lat), Number(go.dataset.lon));
+  }
 });

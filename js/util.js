@@ -46,6 +46,13 @@ export function languageName(code) {
   try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code; } catch (_) { return code; }
 }
 
+// A distance for people: "560 m" / "1.2 km", or "450 ft" / "0.8 mi".
+export function distanceText(m, metric = true) {
+  if (metric) return m < 1000 ? `${Math.round(m)} m` : `${round1(m / 1000)} km`;
+  const mi = m / 1609.344;
+  return mi < 0.1 ? `${Math.round((m * 3.28084) / 10) * 10} ft` : `${round1(mi)} mi`;
+}
+
 // Great-circle distance in metres.
 export function distanceM(lat1, lon1, lat2, lon2) {
   const rad = Math.PI / 180;

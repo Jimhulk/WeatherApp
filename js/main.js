@@ -2,7 +2,7 @@
 // view, "About this place", radio, theme and unit toggle together.
 import { app } from './state.js';
 import {
-  missing, round1, round2, escapeHtml, hourOf, timeOf, parseDate, sunInfo, normName, coreName,
+  missing, round1, round2, escapeHtml, hourOf, timeOf, parseDate, sunInfo, normName, coreName, distanceText,
   languageName, distanceM, rangeText, argMax, argMin, sum, avg,
 } from './util.js';
 import { getUnits, setUnits, conv, unit, fmt, compass } from './format.js';
@@ -10,7 +10,7 @@ import { weatherInfo } from './weather-codes.js';
 import { fetchWeather } from './weather-api.js';
 import { fetchAirQuality, aqiBand, pollenLevel, airSeries, dailyWorstAqi } from './air.js';
 import { fetchPlace, placeTags, lookupZoomFor, extentKm, mapServiceBusy, nominatimPause } from './geocode.js';
-import { fetchAbout, bestClaim, entityFacts, alsoList } from './wiki.js';
+import { fetchAbout, bestClaim, entityFacts, alsoList, pickNearby } from './wiki.js';
 import { map, onMapClick, streetLayer, placeMarker, markerLatLng } from './map.js';
 import { addSurpriseButton, findSurprise, showOnMap, pickKind, SURPRISE_KINDS, FALLBACK_PLACES } from './surprise.js';
 import { hashToSpot, spotToHash, showInAddress, copyLink } from './link.js';
@@ -20,7 +20,7 @@ import { nightPolygon, setNight, setRadar, radar, radarBar } from './layers.js';
 import { fetchFeature, featureLabel, inGeometry, distanceToLineM } from './features.js';
 import { content, render, renderPlaceName, showLoading, showLoadError, dailyMeans } from './panel.js';
 import { openDay, closeDay, renderDetail } from './detail.js';
-import { openAbout, closeAbout, isAboutOpen, refreshAboutUnits, aboutCache } from './about.js';
+import { openAbout, closeAbout, isAboutOpen, refreshAboutUnits, aboutCache, onShowOnMap } from './about.js';
 import {
   findStations, listenHere, playableStation, stationWhere, stationTags,
   radioAudio, radioState, radioEl, RADIO_CODECS,
@@ -93,6 +93,16 @@ async function surpriseMe() {
 }
 addSurpriseButton(() => surpriseMe());
 
+// ---------- "Show on map" from the About pop-up's nearby list ----------
+// Hop to the place: at least street zoom (village-level detail), like a click.
+const NEARBY_ZOOM = 15;
+onShowOnMap((lat, lon) => {
+  const zoom = Math.max(map.getZoom(), NEARBY_ZOOM);
+  showOnMap(lat, lon, zoom);
+  placeMarker([lat, lon]);
+  loadLocation(lat, lon, lookupZoomFor(zoom), { mapZoom: zoom });
+});
+
 // ---------- Shareable links ----------
 // A spot from a link (see link.js): shown and loaded like the original click,
 // at the same zoom and so with the same detail.
@@ -162,7 +172,7 @@ window.WorldWeatherTest = {
   fetchPlace, fetchFeature, fetchAbout, findStations, listenHere, setNight, setRadar, setSatellite, setClouds, nightPolygon,
   pure: {
     inGeometry, distanceToLineM, featureLabel, extentKm, alsoList, ancestorCrop, pickKind, SURPRISE_KINDS, FALLBACK_PLACES,
-    hashToSpot, spotToHash, cloudDates, dayLabel, clearNoData, cloudOpacity,
+    hashToSpot, spotToHash, cloudDates, dayLabel, clearNoData, cloudOpacity, pickNearby, distanceText,
     weatherInfo, conv, unit, fmt, missing, round1, round2, compass, escapeHtml, hourOf, timeOf,
     sunInfo, parseDate, aqiBand, pollenLevel, airSeries, dailyWorstAqi, dailyMeans, rangeText,
     argMax, argMin, sum, avg, normName, coreName, distanceM, bestClaim, entityFacts, placeTags,
