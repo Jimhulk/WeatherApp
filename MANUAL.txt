@@ -1,0 +1,321 @@
+WORLD WEATHER - MANUAL FOR WORKING ON THE CODE
+==============================================
+
+For anyone who wants to change the app by hand. It explains how the app runs,
+where everything lives, what happens when you click, which outside services it
+uses, how the tests work, and what to check when something looks wrong.
+
+Finding things: this manual names functions, not line numbers (line numbers
+change with every edit). To find one, search the js/ folder for its name, e.g.
+"function loadLocation". Every file in js/ starts with a comment saying what
+it is for, and the tricky decisions are explained in comments where they are
+made.
+
+What the app does for the user is described in README.md.
+
+Last checked against the code: 2026-11-29 (after commit 6d47d1a).
+
+
+1. HOW IT RUNS
+--------------
+
+- It is a static web app: index.html + style.css + the modules in js/. There
+  is no build step and no server code; every request goes from the browser
+  straight to the outside services (section 4).
+- js/ uses ES modules (import / export). index.html loads js/main.js, which
+  imports everything else. Two libraries come from public CDNs in index.html:
+  Leaflet 1.9.4 (the map, unpkg.com) and Chart.js 4.4.1 (the hourly charts,
+  cdnjs.cloudflare.com).
+- It must be served over http, not opened from disk (file://): browsers won't
+  load ES modules from disk, and OpenStreetMap refuses map tiles without a
+  proper page address. A small script in index.html shows a note if you open
+  the file directly.
+- start-weather.bat finds Python 3 and runs serve.py. serve.py serves the
+  folder on 127.0.0.1 (this PC only), on the first free port from 8000 to 8019,
+  with caching switched off (edits show on a refresh), and opens the browser.
+  Closing its window stops the server.
+- Stored in the browser: only the °C / °F choice (localStorage key
+  "weather-units", in format.js). Theme, map layers and places are not kept;
+  the chosen spot lives in the page address instead (link.js).
+- No API keys anywhere: every service used is free and keyless.
+
+
+2. THE FILES
+------------
+
+index.html        Page layout: map, side panel, hourly view, About pop-up,
+                  radio player. Loads Leaflet, Chart.js and js/main.js.
+style.css         All styling. Colours are variables on :root, with a dark
+                  set under prefers-color-scheme and [data-theme="dark"].
+serve.py          Local server (see section 1). create_server() is also used
+                  by the tests.
+start-weather.bat Starts serve.py.  run-tests.bat: runs the quick tests.
+apps-to-explore.txt  Notes: similar apps and ideas (not part of the app).
+
+js/main.js        Entry point. loadLocation() loads a spot (section 3) and
+                  this file wires everything together: map clicks, panel
+                  buttons, Surprise me, shareable links, "Show on map", the
+                  unit toggle, Esc. Ends with window.WorldWeatherTest, the
+                  handle the tests use (keep its shape stable).
+js/state.js       The shared state: app.state (the loaded spot) and
+                  app.selectedDay (the day open in the hourly view).
+js/map.js         The Leaflet map, the street map tiles (streetLayer), the
+                  pin (placeMarker) and click handling (onMapClick).
+js/layers.js      Day/night shading (nightPolygon, setNight), rain radar
+                  (setRadar), the map's buttons (LayerToggles) and the radar
+                  bar; keeps the bottom-left bars clear of the map credits.
+js/satellite.js   Satellite view (Esri imagery + English labels): setSatellite.
+js/clouds.js      Daily NASA clouds layer and its date bar: setClouds.
+js/surprise.js    "Surprise me": findSurprise (random place via Wikipedia),
+                  the button, showOnMap (fly / jump to a spot).
+js/link.js        Shareable links: spotToHash / hashToSpot (the page address),
+                  showInAddress, copyLink.
+js/weather-api.js fetchWeather: the forecast from Open-Meteo.
+js/air.js         fetchAirQuality: air quality and pollen from Open-Meteo,
+                  plus the AQI bands and colours.
+js/weather-codes.js  Weather codes -> description and day / night icon.
+js/format.js      Units (metric / imperial), conv / fmt for showing values.
+js/geocode.js     Place names (fetchPlace) via Nominatim, and the single
+                  doorway to Nominatim, nominatim(): 1 request a second,
+                  retries, and the pause when the service blocks us.
+js/features.js    What is physically at a spot (island, lake, sea, glacier,
+                  desert...): fetchFeature, plus featureLabel for the heading.
+js/wiki.js        "About this place": which Wikipedia article fits the spot
+                  (chooseArticle), its text, photo and facts (fetchAbout),
+                  "Also in this area" (alsoList) and "Nearby" (pickNearby).
+js/about.js       The About pop-up: openAbout, renderAbout, its cache.
+js/panel.js       The side panel: render (current weather, air, 7 days),
+                  renderPlaceName (updates the name later), placeTitle.
+js/detail.js      The hourly view of one day: openDay, renderDetail (summary,
+                  tiles, hour strip, Chart.js charts, table).
+js/videos.js      "Videos of <place>": which name to search (videoPlace) and
+                  the YouTube search links (videoSearch).
+js/radio.js       Local radio: findStations (Radio Browser), listenHere,
+                  playStation, the docked player.
+js/theme.js       Light / dark toggle (starts from the system setting).
+js/net.js         fetchRetry: fetch with one retry, timeout, cancelling.
+js/util.js        Small helpers: escaping, rounding, times, name matching,
+                  distances (distanceM, distanceText).
+
+tests/            The automated tests (section 5).
+
+
+3. WHAT HAPPENS WHEN YOU CLICK
+------------------------------
+
+A click on the map (map.js, onMapClick) moves the pin and calls
+loadLocation(lat, lon, lookupZoom) in main.js. The lookup zoom decides how
+detailed the place name is: lookupZoomFor() gives 14 (village level) when the
+map is zoomed to 11 or more, else 10 (city / area level).
+
+loadLocation then:
+ 1. Cancels anything still loading for the previous spot (AbortController),
+    closes the hourly view and About, and shows "Loading weather…".
+ 2. Fetches three things at once:
+      fetchWeather (weather-api.js)     -> forecast, incl. the spot's elevation
+      fetchPlace (geocode.js)           -> place name and address details
+      fetchAirQuality (air.js)          -> air quality and pollen
+    If the weather fails, the panel shows an error with "Try again". The place
+    name may fail on its own (then "Unnamed location", or "Place name
+    unavailable" while the map service is blocking us - see section 6).
+ 3. Builds app.state for the spot and draws the panel: render() in panel.js.
+    The panel shows straight away.
+ 4. Puts the spot in the page address: showInAddress (link.js).
+ 5. In the background, works out what is physically there: fetchFeature
+    (features.js). It tries, roughly in this order:
+      - the map's natural features (lake, glacier, bay...) with their outline
+      - inside a town: only water counts (and an uninhabited islet next to it)
+      - at sea level: the map's islands, else the sea (Marine Regions)
+      - Wikidata features containing the spot (islands, deserts, parks...)
+      - south of 60°S: Antarctica
+    When it finds something, the heading sharpens ("October Revolution
+    Island, …") via renderPlaceName(), without redrawing the panel.
+
+Other ways to load a spot, all ending in the same loadLocation:
+  - Surprise me (surpriseMe in main.js, findSurprise in surprise.js)
+  - a link or bookmark, or a link pasted into the address bar
+    (openSpot in main.js, hashToSpot in link.js)
+  - "Show on map" in About's nearby list (onShowOnMap in main.js)
+  - "Try again" after a failure (uses the saved request)
+
+"About this place" (openAbout in about.js) calls fetchAbout (wiki.js), which
+waits for step 5 and then:
+  - chooseArticle decides the article. With a feature it first weighs the
+    feature against the address (featureChoice: water and ice win, towns come
+    first, an article right at the click wins, else the smaller area);
+    otherwise it follows the address (addressArticle: the city for a district
+    click, the place's own article, a name search, the wider area, the
+    nearest article, the region).
+  - It fetches the article's intro, photo and Wikidata facts (population,
+    elevation, area).
+  - alsoList builds "Also in this area"; nearbyPlaces / pickNearby build
+    "Nearby on Wikipedia".
+  - renderAbout (about.js) draws the pop-up. Results are kept in aboutCache
+    per spot, so reopening About is instant.
+
+Clicking a day card opens the hourly view: openDay / renderDetail (detail.js).
+"Listen to local radio" calls listenHere (radio.js): it searches stations
+within 50 km, then 250 km, then the country, keeps only https streams the
+browser can play, and skips a station that fails or doesn't start in 12 s.
+
+The map's buttons (layers.js, LayerToggles) switch layers that sit on top of
+the map in this order (higher covers lower):
+  map tiles / satellite 200 < clouds 230 < night shade 250 < radar 350
+  < place labels 450 < pin 600
+None of the overlays takes mouse clicks, so clicks always reach the map.
+
+
+4. OUTSIDE SERVICES
+-------------------
+
+All free and keyless. Credits are shown on the map / in the panel footer, as
+the services ask.
+
+OpenStreetMap tiles  tile.openstreetmap.org            map.js (streetLayer)
+  The street map. Needs a proper page address (no file://). Labels are in
+  each country's own language; that is baked into the images.
+
+Open-Meteo           api.open-meteo.com                weather-api.js
+                     air-quality-api.open-meteo.com    air.js
+  Forecast and air quality. Free for non-commercial use. A busy answer (503)
+  is retried once. The forecast's "elevation" is exactly 0 over the sea,
+  which features.js uses to tell open water apart. Air quality covers about
+  4-5 days; pollen is Europe-only. In polar night / midnight sun the sunrise
+  and sunset come back as 00:00, so sunInfo (util.js) uses the day length.
+
+Nominatim            nominatim.openstreetmap.org       geocode.js (nominatim)
+  Place names, natural features, island searches and outlines. The most
+  sensitive service: at most 1 request a second (the app queues them), and
+  it blocks clients that ask too much in total, for 20+ minutes at a time.
+  A block comes as HTTP 429 or 629; in a browser a 629 arrives without CORS
+  headers, so it looks like a network error. On a block the app pauses all
+  requests to it (1, 2, 4, then 5 minutes) - see pauseNominatim. Several
+  servers with different data versions answer, so a spot can occasionally
+  get two different (both valid) answers.
+
+Wikipedia / Wikidata / Wikimedia Commons               wiki.js (wikiApi,
+  wikipedia.org, www.wikidata.org, commons.wikimedia.org     wikidataApi)
+  About's articles, photos and facts; the Wikidata feature search; Surprise
+  me (surprise.js). Bursts of requests get 429 with "retry-after: 5", which
+  fetchRetry (net.js) honours. Wikidata's SPARQL query service is NOT used
+  (it was rate-limited to 1 request a minute during an outage); its normal
+  search (haswbstatement / nearcoord) is used instead.
+
+Marine Regions       geo.vliz.be                       features.js (seaArea)
+  Which sea or ocean a spot is in (IHO sea areas). Coordinates must be given
+  as POINT(lon lat) - longitude first. Its coastline is coarse, so it is only
+  used at sea level outside towns.
+
+Esri World Imagery + labels  server.arcgisonline.com   satellite.js
+  Satellite view. Beyond the zoom where imagery exists it serves a grey
+  "Map data not yet available" picture with an OK status, so each tile first
+  asks Esri's availability index (tilemap) and falls back to the nearest
+  lower zoom, enlarged. Free for personal use; a public, busy site would
+  need a free ArcGIS developer account.
+
+NASA GIBS            gibs.earthdata.nasa.gov           clouds.js
+  Daily true-colour photo (VIIRS on NOAA-20), zoom 0-9 only. "No data"
+  areas (polar night, gaps) are plain black and are made transparent
+  (clearNoData). Tiles are marked not to be cached.
+
+RainViewer           api.rainviewer.com                layers.js
+  Rain radar, the past ~2 hours in 10-minute frames. Tiles exist only up to
+  zoom 7 (beyond that: a "Zoom Level Not Supported" picture), so they are
+  enlarged past 7.
+
+Radio Browser        de1 / de2.api.radio-browser.info  radio.js
+  Station directory (community-run). Many stations lack coordinates, hence
+  the country fallback; some are tagged with the wrong country.
+
+YouTube              www.youtube.com                   videos.js
+  Only links to a search; nothing is loaded from YouTube.
+
+Not used, and why: CARTO map tiles (now need a key), REST Countries (old
+version shut down), Overpass (30+ second answers / errors), Meteosat
+near-live clouds (not in NASA's service, so nothing over Europe / Africa).
+
+
+5. TESTS
+--------
+
+Run them from the project folder:
+  python tests/run_tests.py            quick checks (about a minute)
+  python tests/run_tests.py --live     + layers, radio, known places,
+                                         natural features, radio streams
+  python tests/run_tests.py --sweep    + 100 random places (10-15 minutes)
+  python tests/run_tests.py --all      everything
+  python tests/run_tests.py unit ui    only the named groups
+  run-tests.bat                         the quick checks, by double-click
+Options: --seed N (sweep places), --update-baseline (save the sweep's results
+as the new expected ones), --browser PATH (Edge / Chrome; found by itself).
+
+The groups:
+  static    code checks: nothing unused, no plain-http addresses, the files
+            index.html refers to exist (tests/test_static.py)
+  serve     the local server (tests/test_serve.py)
+  unit      the pure functions: formatting, geometry, rules (no network)
+  ui        the real app: loading, hourly view, units, theme, About, Surprise,
+            links, videos, the map-service "busy" handling
+  phone     the layout at phone size (390 x 844)
+  link      opening the app from a shared link
+  layers    day/night, radar, satellite, clouds
+  radio     station search and the player (playback is simulated)
+  places    20 known tricky places with known answers for About
+  features  islands, lakes, seas, ice, desert, and towns coming first
+  streams   that real radio streams deliver audio (tests/test_streams.py)
+  sweep     100 seeded random places through the whole app, compared with
+            tests/baselines/sweep-4242.txt
+
+How they work: run_tests.py starts its own temporary server and a headless
+Edge / Chrome with a throwaway profile, and opens tests/runner.html, which
+loads the real index.html in a frame and runs one suite from tests/suites/
+(shared helpers in tests/lib/harness.js). The suites drive the app through
+window.WorldWeatherTest (end of main.js). The runner asks the browser for
+"reduced motion", because headless browsers barely run animations.
+
+Most groups use the real services, so their data can change over time and
+they can hit rate limits. Keep big live runs (sweep, --all) occasional and
+spaced out: a day of repeated runs gets Nominatim to block this connection
+(section 6). Failures that are all "Unnamed location" / "Place name
+unavailable" are that block, not a bug.
+
+
+6. TROUBLESHOOTING
+------------------
+
+"Place name unavailable" with a "map service is busy" note
+  Nominatim is blocking this connection (usually after heavy testing). The
+  app pauses its requests by itself; wait 20-30 minutes, then "Try again".
+  The weather keeps working meanwhile.
+
+"Unnamed location"
+  The spot has no address (open sea, empty ice...). Normal.
+
+The map is blank / shows a note about opening the file
+  The page was opened from disk. Start it with start-weather.bat instead.
+
+Changes don't show up
+  Refresh the page (serve.py turns caching off). If a module failed to load,
+  the browser's console (F12) shows the error.
+
+Grey "Map data not yet available" tiles in satellite view
+  Should not happen (satellite.js falls back to a lower zoom). If it does,
+  Esri's availability index didn't answer in time; zooming or panning
+  reloads the tiles.
+
+The clouds layer is empty in places
+  Polar night or a gap between the satellite's passes: there is no photo
+  there for that day. Today's photo also fills in during the day.
+
+Radar shows nothing
+  Radar only exists where countries run weather radars (Europe, North
+  America, parts of Asia and Australia...).
+
+A radio station won't play
+  It is skipped after an error or 12 s of silence; only https streams in
+  MP3 / AAC / OGG are used. Some listed stations are simply offline.
+
+About shows an odd article
+  The choice follows rules (section 3) on community data, which is sometimes
+  wrong or missing. The "places" and "features" test groups hold the known
+  tricky cases; add a case there before changing the rules.

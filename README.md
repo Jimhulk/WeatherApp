@@ -34,6 +34,8 @@ The app must be served over http: browsers won't load the app's modules, and Ope
 
 ## Project structure
 
+For working on the code, see **MANUAL.txt**: how the app runs, what each file does, what happens when you click, the outside services and their quirks, the tests, and troubleshooting.
+
 ```
 index.html          page layout; loads Leaflet, Chart.js and js/main.js
 style.css           all styling (light and dark themes)

@@ -1,5 +1,7 @@
-// Entry point: loads a clicked place and wires the map, side panel, hourly
-// view, "About this place", radio, theme and unit toggle together.
+// Entry point: loads a spot (loadLocation) and wires everything together: map
+// clicks, the side panel and its buttons, the hourly view, "About this place"
+// and its "Show on map", radio, Surprise me, shareable links, theme, the unit
+// toggle and Esc. See MANUAL.txt for how the pieces fit.
 import { app } from './state.js';
 import {
   missing, round1, round2, escapeHtml, hourOf, timeOf, parseDate, sunInfo, normName, coreName, distanceText,

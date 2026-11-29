@@ -1,4 +1,6 @@
-// Map layers: day/night shading and the rain radar, with their controls.
+// Map layers: day/night shading and the rain radar; the map's buttons for all
+// layers (incl. satellite.js and clouds.js); and keeping the bottom-left bars
+// clear of the map credits.
 /* global L */
 import { map } from './map.js';
 import { setSatellite } from './satellite.js';
