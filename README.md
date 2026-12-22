@@ -1,5 +1,7 @@
 # World Weather Map
 
+**Live: [jimhulk.github.io/WeatherApp](https://jimhulk.github.io/WeatherApp/)**, no install needed: click anywhere on the map.
+
 A simple static web app: click anywhere on the world map to see the current weather and a 7-day forecast (today included) for that spot. Select any of the 7 days to open an hour-by-hour breakdown (00:00–23:59): a "what to expect" summary, charts for temperature, rain chance, precipitation, snow, wind, humidity and cloud cover, and a full hourly table.
 
 Press **About this place** to open a postcard-style card for the spot you picked: a photo, a short introduction from Wikipedia, population, elevation and area. It uses the English article when there is one, otherwise the local-language article (clearly labelled), otherwise the nearest article within 10 km. Clicking inside a city (a district or neighbourhood) shows the city itself, with a link to the part you clicked.
