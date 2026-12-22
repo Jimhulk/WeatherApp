@@ -32,6 +32,16 @@ Shows temperature, feels-like, chance of rain, rain/snow amounts, wind speed, gu
 
 The app must be served over http: browsers won't load the app's modules, and OpenStreetMap blocks map tiles, for pages opened directly from disk (`file://`). Opening `index.html` that way just shows a note explaining this.
 
+**Hosting it (GitHub Pages):** it is a static site with no build step, so it can be served as is. In the repository's Settings → Pages, choose "Deploy from a branch", branch `main`, folder `/ (root)`. The `.nojekyll` file tells GitHub to serve the files unchanged. Every push to `main` then updates the site.
+
+## Privacy and security
+
+- **Nothing is collected.** There is no server of our own, no account, no analytics and no cookies. The only thing kept in the browser is the °C / °F choice.
+- **What leaves your browser:** the coordinates of the spot you pick are sent to the services that answer for it (weather, place names, Wikipedia, radio, map imagery; listed under Stack). That is how the app works; each service has its own privacy policy.
+- **No keys or secrets** are in the code: every service used is free and keyless.
+- **Text from other services is never run as code:** place names, Wikipedia text and radio station names are escaped before they are shown, and tests check it.
+- **Locked-down page:** a Content-Security-Policy in `index.html` lists the only sites the page may load from, and the two outside libraries (Leaflet, Chart.js) are pinned with integrity fingerprints, so the browser refuses them if their CDN ever serves anything else. Radio uses encrypted https streams only.
+
 ## Project structure
 
 For working on the code, see **MANUAL.txt**: how the app runs, what each file does, what happens when you click, the outside services and their quirks, the tests, and troubleshooting.
@@ -92,3 +102,7 @@ The browser tests drive the real app in a headless Edge or Chrome (the phone sui
 - [Nominatim](https://nominatim.openstreetmap.org/) for place names (reverse geocoding) and the outlines of lakes, islands and other features
 - [Marine Regions](https://www.marineregions.org/) (IHO Sea Areas, Flanders Marine Institute) for which sea or ocean a spot is in
 - [Wikipedia](https://www.wikipedia.org/) and [Wikidata](https://www.wikidata.org/) for the "About this place" card (text CC BY-SA; photos from Wikimedia Commons with their own credits)
+
+---
+
+© 2026 Ntoysias Dimitris. All rights reserved. Map, weather and Wikipedia data remain under their own licences, credited in the app.

@@ -38,13 +38,23 @@ Last checked against the code: 2026-11-29 (after commit 6d47d1a).
   "weather-units", in format.js). Theme, map layers and places are not kept;
   the chosen spot lives in the page address instead (link.js).
 - No API keys anywhere: every service used is free and keyless.
+- index.html carries a Content-Security-Policy (a <meta> tag at the top): the
+  only sites the page may load scripts, styles, images, data and audio from.
+  Anything else is blocked by the browser. The outside libraries are pinned
+  with integrity fingerprints (SHA-384): if the CDN ever serves a different
+  file, the browser refuses it. Changing a library's version means updating
+  its fingerprint too (and checking it against the publisher's).
+- Hosting: it is a static site, served as is by GitHub Pages ("Deploy from a
+  branch", main, / (root)); .nojekyll makes GitHub serve the files unchanged.
 
 
 2. THE FILES
 ------------
 
 index.html        Page layout: map, side panel, hourly view, About pop-up,
-                  radio player. Loads Leaflet, Chart.js and js/main.js.
+                  radio player. The security policy; loads Leaflet, Chart.js,
+                  js/file-warning.js and js/main.js.
+.nojekyll         Empty: tells GitHub Pages to serve the files unchanged.
 style.css         All styling. Colours are variables on :root, with a dark
                   set under prefers-color-scheme and [data-theme="dark"].
 serve.py          Local server (see section 1). create_server() is also used
@@ -52,6 +62,8 @@ serve.py          Local server (see section 1). create_server() is also used
 start-weather.bat Starts serve.py.  run-tests.bat: runs the quick tests.
 apps-to-explore.txt  Notes: similar apps and ideas (not part of the app).
 
+js/file-warning.js  The note shown when the page is opened from disk (a
+                  classic script, so it runs even then).
 js/main.js        Entry point. loadLocation() loads a spot (section 3) and
                   this file wires everything together: map clicks, panel
                   buttons, Surprise me, shareable links, "Show on map", the
@@ -171,6 +183,12 @@ None of the overlays takes mouse clicks, so clicks always reach the map.
 All free and keyless. Credits are shown on the map / in the panel footer, as
 the services ask.
 
+Adding or changing a service: add its address to the Content-Security-Policy
+in index.html (connect-src for data, img-src for pictures and tiles), or the
+browser blocks it. The tests catch a forgotten one: the static check compares
+the addresses in js/ with the policy, and the browser tests fail on anything
+the policy blocks.
+
 OpenStreetMap tiles  tile.openstreetmap.org            map.js (streetLayer)
   The street map. Needs a proper page address (no file://). Labels are in
   each country's own language; that is baked into the images.
@@ -196,7 +214,10 @@ Nominatim            nominatim.openstreetmap.org       geocode.js (nominatim)
 Wikipedia / Wikidata / Wikimedia Commons               wiki.js (wikiApi,
   wikipedia.org, www.wikidata.org, commons.wikimedia.org     wikidataApi)
   About's articles, photos and facts; the Wikidata feature search; Surprise
-  me (surprise.js). Bursts of requests get 429 with "retry-after: 5", which
+  me (surprise.js). Photos and thumbnails come from upload.wikimedia.org and
+  thumb.wikimedia.org: those addresses arrive in Wikipedia's answers, so the
+  static check can't see them - the browser tests do (they caught the switch
+  to thumb.wikimedia.org). Bursts of requests get 429 with "retry-after: 5", which
   fetchRetry (net.js) honours. Wikidata's SPARQL query service is NOT used
   (it was rate-limited to 1 request a minute during an outage); its normal
   search (haswbstatement / nearcoord) is used instead.
@@ -251,7 +272,9 @@ as the new expected ones), --browser PATH (Edge / Chrome; found by itself).
 
 The groups:
   static    code checks: nothing unused, no plain-http addresses, the files
-            index.html refers to exist (tests/test_static.py)
+            index.html refers to exist, outside libraries pinned, no inline
+            scripts, every outside site allowed by the security policy
+            (tests/test_static.py)
   serve     the local server (tests/test_serve.py)
   unit      the pure functions: formatting, geometry, rules (no network)
   ui        the real app: loading, hourly view, units, theme, About, Surprise,
@@ -269,7 +292,8 @@ The groups:
 How they work: run_tests.py starts its own temporary server and a headless
 Edge / Chrome with a throwaway profile, and opens tests/runner.html, which
 loads the real index.html in a frame and runs one suite from tests/suites/
-(shared helpers in tests/lib/harness.js). The suites drive the app through
+(shared helpers in tests/lib/harness.js). Anything the page's security
+policy blocks fails the test that caused it. The suites drive the app through
 window.WorldWeatherTest (end of main.js). The runner asks the browser for
 "reduced motion", because headless browsers barely run animations.
 
@@ -293,6 +317,10 @@ unavailable" are that block, not a bug.
 
 The map is blank / shows a note about opening the file
   The page was opened from disk. Start it with start-weather.bat instead.
+
+A feature stopped loading after a change (blank tiles, no data)
+  Press F12 and look at the console: "Refused to load … Content Security
+  Policy" means the site is missing from the policy in index.html.
 
 Changes don't show up
   Refresh the page (serve.py turns caching off). If a module failed to load,

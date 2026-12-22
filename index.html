@@ -3,8 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Which sites this page may load from (see MANUAL.txt, section 4): a new
+       outside service must be added here, or the browser blocks it. -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self' https://unpkg.com https://cdnjs.cloudflare.com;
+    style-src 'self' 'unsafe-inline' https://unpkg.com;
+    img-src 'self' data: https://unpkg.com https://tile.openstreetmap.org https://server.arcgisonline.com
+      https://gibs.earthdata.nasa.gov https://tilecache.rainviewer.com https://upload.wikimedia.org
+      https://thumb.wikimedia.org https://commons.wikimedia.org;
+    connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com
+      https://nominatim.openstreetmap.org https://*.wikipedia.org https://www.wikidata.org
+      https://de1.api.radio-browser.info https://de2.api.radio-browser.info https://api.rainviewer.com
+      https://server.arcgisonline.com https://geo.vliz.be;
+    media-src https:;
+    object-src 'none';
+    base-uri 'self';
+    form-action 'none'">
   <title>World Weather Map</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <!-- Outside libraries are pinned to exact files: the browser refuses them if
+       the CDN ever serves anything else (integrity = their SHA-384 fingerprint). -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -49,19 +69,11 @@
     <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="about-title"></div>
   </div>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-  <script>
-    // Opened straight from disk (file://), browsers block both the map tiles
-    // and the app's modules — explain how to start it properly.
-    if (location.protocol === 'file:') {
-      const note = document.createElement('div');
-      note.className = 'file-warning';
-      note.innerHTML = 'This page can\'t run when opened as a file.<br>' +
-        'Double-click <code>start-weather.bat</code> in the project folder instead.';
-      document.getElementById('map').appendChild(note);
-    }
-  </script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"
+    integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD" crossorigin="anonymous"></script>
+  <script src="js/file-warning.js"></script>
   <!-- The app itself: js/main.js and the modules it imports -->
   <script type="module" src="js/main.js"></script>
 </body>

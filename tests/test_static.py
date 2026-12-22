@@ -66,6 +66,37 @@ def run():
 
     # 7. The test handle the test suites rely on is present.
     check("test handle present", "WorldWeatherTest" in js, "")
+
+    # 8. Outside libraries are pinned with an integrity fingerprint.
+    outside = re.findall(r'<(?:script|link)\b[^>]*(?:src|href)="https://[^"]+"[^>]*>', html)
+    unpinned = [t for t in outside if "integrity=" not in t or 'crossorigin="anonymous"' not in t]
+    check("outside libraries pinned (integrity)", outside and not unpinned,
+          "; ".join(re.search(r'(?:src|href)="([^"]+)"', t).group(1) for t in unpinned) or f"{len(outside)} pinned")
+
+    # 9. No inline scripts: the Content-Security-Policy allows none.
+    inline = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", html)
+    check("no inline scripts in index.html", not inline, ", ".join(inline) or "none")
+
+    # 10. Every outside site the code loads from is allowed by the policy.
+    csp = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', html)
+    allowed = re.findall(r"https://([*a-z0-9.-]+)", csp.group(1)) if csp else []
+    # Sites the code only links to (opened by the user, not loaded by the page).
+    links_only = {
+        "www.youtube.com": "videos.js: search links",
+        "en.wikipedia.org": "panel.js: the surprise article link",
+        "www.openstreetmap.org": "map.js: credit link",
+        "www.rainviewer.com": "layers.js: credit link",
+    }
+    used = set(re.findall(r"https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)", js))
+    used |= set(re.findall(r"'([a-z0-9]+\.api\.radio-browser\.info)'", js))  # radio servers, listed bare
+    if re.search(r"https://\$\{[a-z]+\}\.wikipedia\.org", js):
+        used.add("any.wikipedia.org")  # https://${lang}.wikipedia.org
+
+    def is_allowed(host):
+        return any(host == a or (a.startswith("*.") and host.endswith(a[1:])) for a in allowed)
+    missing = sorted(h for h in used - set(links_only) if not is_allowed(h))
+    check("every outside site the code uses is allowed by the security policy", csp and not missing,
+          ", ".join(missing) or f"{len(used - set(links_only))} sites, all allowed")
     return results
 
 

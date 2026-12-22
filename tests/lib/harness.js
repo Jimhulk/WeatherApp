@@ -103,6 +103,11 @@
     T.doc = frame.contentDocument;
     T.win.addEventListener('error', (e) => T.errors.push(e.message));
     T.win.addEventListener('unhandledrejection', (e) => T.errors.push(String(e.reason)));
+    // Anything the page's Content-Security-Policy blocks is a failure: a site
+    // the app needs is missing from the policy in index.html.
+    T.doc.addEventListener('securitypolicyviolation', (e) => {
+      T.errors.push(`blocked by the Content-Security-Policy: ${e.blockedURI || '(inline)'} (${e.effectiveDirective})`);
+    });
     const ready = await T.waitFor(() => T.win.WorldWeatherTest, 20000);
     if (!ready) throw new Error('the app did not start (no WorldWeatherTest handle)');
     T.app = T.win.WorldWeatherTest;
